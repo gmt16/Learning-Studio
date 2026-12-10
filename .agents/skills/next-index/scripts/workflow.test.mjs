@@ -6,9 +6,10 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { renderExam } from '../../next-exam/scripts/render.mjs';
+import { sha256 } from '../../next-lesson/scripts/io.mjs';
 import { inspectBridge } from '../../next-exam/scripts/index-bridge.mjs';
 
-test('publication preserves exam bytes, IDs and repeatability and rejects incomplete input', t => {
+test('incremental publication preserves identities and reviewed exams and rejects stale or missing lessons', t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(),'next-index-test-'));
   t.after(() => fs.rmSync(root,{recursive:true,force:true}));
   for (const name of ['next-index','next-exam','next-lesson']) {
@@ -25,26 +26,82 @@ test('publication preserves exam bytes, IDs and repeatability and rejects incomp
   const q = {id:'q1',prompt:'Which option satisfies the stated requirement?',options:['One','Two','Three','Four'],
     correct:['B'],explanations:['One misses it.','Two satisfies it.','Three misses it.','Four misses it.'],source:'Module/A - Intro.html',domain:'a'};
   const exam = renderExam({examId:'exam-001',number:1,revision:1,settings:{language:'en-US',count:1,title:'Exam',minutes:1,passingScore:60,domains:[{id:'a',label:'A'}]},questions:[q]});
-  const file = path.join(exams,'exam.html'); fs.writeFileSync(file,exam);
-  const run = command => execFileSync(process.execPath,[path.join(root,'.agents/skills/next-index/scripts/workflow.mjs'),course,command],{stdio:'pipe'});
+  const file = path.join(exams,'exam.html'), index = path.join(course,'index.html');
+  const run = (command,...args) => execFileSync(process.execPath,[path.join(root,'.agents/skills/next-index/scripts/workflow.mjs'),course,command,...args],{stdio:'pipe'});
+  const catalog = html => JSON.parse(html.match(/id="index-catalog" type="application\/json">([\s\S]*?)<\/script>/)[1]);
+  const current = () => catalog(fs.readFileSync(index,'utf8'));
+  const partial = text + '- [O] B - Practice\n## Later\n- [ ] C - Review\n';
+  const practice = path.join(course,'Module/B - Practice.html');
+  fs.writeFileSync(practice,lesson.replace('Intro','Practice'));
+  fs.writeFileSync(checklist,partial);
   run('plan'); run('publish');
-  const index = path.join(course,'index.html'), first = fs.readFileSync(index,'utf8');
+  const firstLesson = current();
+  assert.deepEqual(firstLesson.modules.map(m => m.lessons.map(l => l.key)),[['A']]);
+  assert.deepEqual(firstLesson.exams,[]);
+
+  fs.writeFileSync(checklist,partial.replace('[O]','[X]'));
+  assert.throws(() => run('publish'),/current completed lessons/);
+  run('plan'); run('publish');
+  const twoLessons = current();
+  assert.deepEqual(twoLessons.modules[0].lessons.map(l => l.key),['A','B']);
+  assert.equal(twoLessons.modules[0].lessons[0].id,firstLesson.modules[0].lessons[0].id);
+
+  fs.writeFileSync(checklist,partial);
+  run('plan'); run('publish');
+  assert.equal(current().revising[0].lessons[0].id,twoLessons.modules[0].lessons[1].id);
+  fs.writeFileSync(checklist,partial.replace('[O]','[X]'));
+  run('plan'); run('publish');
+  assert.deepEqual(current(),twoLessons);
+
+  fs.writeFileSync(checklist,text);
+  fs.writeFileSync(file,exam);
+  const inventory = path.join(course,'inventory.md');
+  const bank = {schema:1,questions:[],runs:[{id:'exam-001'},{id:'exam-002'}],exams:[]};
+  const saveBank = () => fs.writeFileSync(inventory,'```next-exam-json\n'+JSON.stringify(bank)+'\n```\n');
+  saveBank();
+  run('plan'); run('publish');
+  assert.deepEqual(current().exams,[]);
+  assert.equal(fs.readFileSync(file,'utf8'),exam);
+  bank.exams.push({id:'exam-001',revision:1,htmlPath:'Exams/exam.html',htmlHash:sha256(exam)});
+  saveBank();
+  run('plan'); run('publish');
+  const first = fs.readFileSync(index,'utf8');
+  assert.equal(current().id,firstLesson.id);
+  assert.deepEqual(current().modules,firstLesson.modules);
+  const secondPath = path.join(exams,'exam-002.html');
+  const secondExam = renderExam({examId:'exam-002',number:2,revision:1,settings:{language:'en-US',count:1,title:'Exam',minutes:1,passingScore:60,domains:[{id:'a',label:'A'}]},questions:[q]});
+  fs.writeFileSync(secondPath,secondExam);
+  bank.exams.push({id:'exam-002',revision:1,htmlPath:'Exams/exam-002.html',htmlHash:sha256(secondExam)});
+  saveBank();
+  run('plan'); run('publish');
+  const both = current();
+  assert.deepEqual(both.exams.map(e => e.key),['exam-001','exam-002']);
+  assert.deepEqual(both.exams[0],catalog(first).exams[0]);
   const integrated = fs.readFileSync(file,'utf8'), bridge = inspectBridge(integrated);
   assert.equal(bridge.original,exam);
   assert.throws(()=>inspectBridge(integrated.replace("const proto =","const other =")),/adapter changed/);
   run('plan'); run('publish');
-  assert.equal(fs.readFileSync(index,'utf8'),first); assert.equal(fs.readFileSync(file,'utf8'),integrated);
+  assert.deepEqual(current(),both); assert.equal(fs.readFileSync(file,'utf8'),integrated);
   fs.mkdirSync(path.join(course,'Renamed'));
   fs.renameSync(path.join(course,'Module/A - Intro.html'),path.join(course,'Renamed/A - New title.html'));
   fs.renameSync(file,path.join(exams,'renamed.html'));
   fs.writeFileSync(checklist,text.replace('## Module','## Renamed').replace('A - Intro','A - New title'));
   run('plan'); run('publish');
-  const catalog = html => JSON.parse(html.match(/id="index-catalog" type="application\/json">([\s\S]*?)<\/script>/)[1]);
   const a = catalog(first), b = catalog(fs.readFileSync(index,'utf8'));
   assert.equal(a.id,b.id); assert.equal(a.modules[0].id,b.modules[0].id); assert.equal(a.modules[0].lessons[0].id,b.modules[0].lessons[0].id);
   assert.equal(b.exams[0].id,bridge.exam); assert.deepEqual(b.exams[0].files,['Exams/renamed.html']);
   const before = fs.readFileSync(index,'utf8');
   fs.writeFileSync(checklist,text.replace('[X]','[O]'));
-  assert.throws(()=>run('publish'),/Complete all checklist lessons/);
+  assert.throws(()=>run('publish'),/Invalid checklist mapping/);
   assert.equal(fs.readFileSync(index,'utf8'),before);
+  fs.writeFileSync(checklist,text + '- [X] D - Missing\n');
+  run('plan');
+  assert.throws(() => run('publish'),/Missing lesson HTML/);
+  assert.equal(fs.readFileSync(index,'utf8'),before);
+
+  const named = 'Course outline.md';
+  fs.renameSync(checklist,path.join(course,named));
+  fs.writeFileSync(path.join(course,named),text);
+  run('plan','--checklist',named); run('publish','--checklist',named);
+  assert.equal(current().modules[0].lessons[0].id,firstLesson.modules[0].lessons[0].id);
 });

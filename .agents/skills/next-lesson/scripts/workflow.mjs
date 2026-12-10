@@ -435,7 +435,7 @@ const help = {
   validate: 'validate <topic-id>: reopen saved HTML/TXT, write workflow-validation.json. Custom quiz engines require documented non-browser tests. Automatic pass never implies technical or visual review.',
   'record-review': { usage: 'record-review <topic-id> <review-json>', fields: { sha256: '{html,basic,cloze} from current files', checks: '{technical,html_code,quiz,anki_content}: each {status:passed, report:project-relative evidence path under .work/<id>}', blockers: '[] only after required gaps are resolved', limitations: '[] or actual limitations', omissions: '[] or material omissions', corrections: '[] or verified corrections' }, note: 'Technical: sources/scope/version/quiz keys. HTML/code: structure, palette, SVG, accessibility, responsive CSS, anchors, self-containment. Quiz: document objective, teaching passage, official source/version and reasoning per question. Review the five-item mix, independence, distractors, English, keys, exhibits and all interaction cases. Anki: the card that exercises the central lesson objective (see references/anki.md), accuracy, context, semantic duplicates, budget prioritization and HTML reconciliation. Record only performed checks.' },
   'prepare-delivery': 'prepare-delivery <id>: verify evidence and return exact files, counts and technical limitations.',
-  complete: 'complete <id>: verify current files and technical review; mark only this topic X and end.',
+  complete: 'complete <id>: verify current files and technical review; mark only this topic X before running next-index.',
   revise: 'revise <id> <stable-chat-id>: only for a user-requested revision; reopen X as O and invalidate prior evidence.'
 };
 

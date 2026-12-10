@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { parseArgs } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { courseIO, ensure, sha256 } from '../../next-lesson/scripts/io.mjs';
 import { inspectChecklist } from '../../next-lesson/scripts/checklist.mjs';
@@ -7,26 +8,24 @@ import { parseInventory } from '../../next-exam/scripts/bank.mjs';
 import { palette, validateExamHTML } from '../../next-exam/scripts/render.mjs';
 import { inspectBridge, integrateExam, uuid } from '../../next-exam/scripts/index-bridge.mjs';
 
-const [dir, command, planFile = '.work/next-index/plan.json'] = process.argv.slice(2);
 const asset = name => fs.readFileSync(new URL('../assets/' + name, import.meta.url), 'utf8');
 function main() {
-  ensure(dir && ['plan','publish'].includes(command), 'Usage: node workflow.mjs COURSE plan|publish [course-relative plan.json]');
-  const io = courseIO(path.join(dir,'checklist.md'));
+  const { positionals, values } = parseArgs({
+    allowPositionals: true, options: { checklist: { type: 'string', default: 'checklist.md' } }
+  });
+  const [dir, command, planFile = '.work/next-index/plan.json'] = positionals;
+  ensure(dir && ['plan','publish'].includes(command), 'Usage: node workflow.mjs COURSE plan|publish [course-relative plan.json] [--checklist filename.md]');
+  ensure(path.basename(values.checklist) === values.checklist, 'Pass the checklist filename in the course directory.');
+  const io = courseIO(path.join(dir,values.checklist));
   ensure(!path.isAbsolute(planFile) && planFile.startsWith('.work/next-index/') && planFile.endsWith('.json')
     && io.relative(io.local(planFile)) === planFile, 'Keep the plan in .work/next-index/.');
   const exists = f => fs.existsSync(io.local(f));
-  function scan() {
+  function scan(prior) {
     const c = inspectChecklist(io.checklist);
-    ensure(c.items.every(i => i.checked), 'Complete all checklist lessons before indexing.');
+    const completed = c.items.filter(i => i.checked);
+    const pendingFiles = new Set(c.items.filter(i => !i.checked).map(i => io.relative(i.html_path)));
     ensure(!exists('.work/exams/publication.json'), 'Finish the pending exam publication first.');
     const history = exists('inventory.md') ? parseInventory(io.readText('inventory.md')) : null;
-    if (history) {
-      const bank = history;
-      for (const run of bank.runs) {
-        const state = '.work/exams/' + run.id + '/state.json';
-        ensure(bank.exams.some(e => e.id === run.id) && (!exists(state) || io.readJSON(state).stage === 'published'), 'Pending exam: ' + run.id);
-      }
-    }
     const htmls = [];
     function walk(folder) {
       for (const entry of fs.readdirSync(folder,{withFileTypes:true})) {
@@ -39,6 +38,7 @@ function main() {
     walk(io.root);
     const exams = [], other = new Map();
     for (const file of htmls.sort()) {
+      if (pendingFiles.has(file)) continue;
       const html = io.readText(file);
       const payload = /<script id="exam-data" type="application\/json">([\s\S]*?)<\/script>/.exec(html);
       if (!payload) {
@@ -47,21 +47,22 @@ function main() {
         continue;
       }
       const data = JSON.parse(payload[1]);
+      const published = history?.exams.find(row => row.id === data.examId && row.revision === (data.revision ?? 1));
+      if (!published && history?.runs.some(run => run.id === data.examId)) continue;
       const {original, ...bridge} = inspectBridge(html);
       const checked = validateExamHTML(original);
-      const published = history?.exams.find(row => row.id === data.examId && row.revision === (data.revision ?? 1));
       ensure(!published || published.htmlHash === checked.sha256, 'Published exam differs from reviewed content: ' + file);
       exams.push({file, key:data.examId, revision:data.revision ?? 1, title:data.settings.title, number:data.number, bridge, original, html});
     }
-    if (!exists('index.html') && history) {
+    if (history) {
       for (const published of history.exams) {
+        if (prior?.exams.some(e => e.key === published.id)) continue;
         ensure(exams.some(e => e.key === published.id && e.revision === published.revision), 'Missing published exam: ' + published.htmlPath);
       }
     }
-    return {c, exams, other};
+    return {c, completed, exams, other};
   }
-  return io.locked('.work/next-index/workflow.lock', () => {
-    const {c, exams, other} = scan();
+  return io.locked('.work/exams/workflow.lock', () => io.locked('.work/next-index/workflow.lock', () => {
     let prior;
     if (exists('index.html')) {
       const tag = /<script id="index-catalog" type="application\/json">([\s\S]*?)<\/script>/.exec(io.readText('index.html'));
@@ -69,12 +70,14 @@ function main() {
       prior = JSON.parse(tag[1]);
       ensure(prior.version === 1, 'Unknown index catalog version.');
     }
-    ensure(exams.length || prior, 'No published exams found.');
-    const oldLessons = prior?.modules.flatMap(m => m.lessons) ?? [];
+    const {c, completed, exams, other} = scan(prior);
+    ensure(completed.length || exams.length || prior, 'No completed lessons or published exams found.');
+    const oldModules = [...(prior?.modules ?? []), ...(prior?.revising ?? [])];
+    const oldLessons = oldModules.flatMap(m => m.lessons);
     const hits = (list, predicate) => { const matches = list.filter(predicate); return matches.length === 1 ? matches[0] : undefined; };
     if (command === 'plan') {
       const modules = [];
-      for (const item of c.items) {
+      for (const item of completed) {
         const expected = io.relative(item.html_path);
         const previous = oldLessons.find(l => l.key === item.id);
         const file = other.has(expected) ? expected : previous && other.has(previous.file) ? previous.file
@@ -87,8 +90,7 @@ function main() {
         module.lessons.push(lesson);
       }
       for (const m of modules) {
-        const old = prior?.modules ?? [];
-        const match = old.find(p => p.title === m.title) ?? hits(old,p => p.lessons.some(l => m.lessons.some(n => n.id === l.id)));
+        const match = oldModules.find(p => p.title === m.title) ?? hits(oldModules,p => p.lessons.some(l => m.lessons.some(n => n.id === l.id)));
         m.id = match?.id ?? randomUUID();
       }
       const groups = new Map();
@@ -109,7 +111,7 @@ function main() {
           return order(a.id) - order(b.id);
         })};
       io.writeJSON(planFile,catalog);
-      return {plan:io.local(planFile), lessons:c.total, examFiles:exams.length};
+      return {plan:io.local(planFile), lessons:completed.length, examFiles:exams.length};
     }
     const catalog = io.readJSON(planFile);
     ensure(catalog.version === 1 && (!prior || prior.id === catalog.id), 'Course identity changed.');
@@ -128,14 +130,20 @@ function main() {
       ensure(m.lessons.length, 'Empty module: ' + m.title);
       for (const l of m.lessons) {
         identity(l);
-        ensure(c.items.some(i => i.id === l.key && i.section === m.title) && !keys.has(l.key), 'Invalid checklist mapping: ' + l.key);
+        ensure(completed.some(i => i.id === l.key && i.section === m.title) && !keys.has(l.key), 'Invalid checklist mapping: ' + l.key);
         keys.add(l.key);
         ensure(other.has(l.file), 'Missing lesson HTML: ' + l.file);
         uniqueFile(l.file);
         l.hash = other.get(l.file);
       }
     }
-    ensure(keys.size === c.total, 'Plan does not cover the current checklist.');
+    ensure(keys.size === completed.length, 'Plan does not cover the current completed lessons. Run plan again.');
+    // A reopened lesson is temporarily hidden. Keep its identity and saved progress for republication.
+    const reserved = new Set(c.items.filter(i => i.reserved).map(i => i.id));
+    const revising = oldModules.map(m => ({...m, lessons:m.lessons.filter(l => reserved.has(l.key))}))
+      .filter(m => m.lessons.length);
+    if (revising.length) catalog.revising = revising;
+    else delete catalog.revising;
     const updates = [];
     const examKeys = new Set();
     for (const group of catalog.exams) {
@@ -156,6 +164,6 @@ function main() {
     for (const u of updates) if (u.before !== u.after) io.writeText(u.file,u.after);
     if (!exists('index.html') || io.readText('index.html') !== html) io.writeText('index.html',html);
     return {index:io.local('index.html'), modules:catalog.modules.length, lessons:keys.size, exams:examKeys.size, examFiles:updates.length};
-  });
+  }));
 }
 try { console.log(JSON.stringify(main(),null,2)); } catch (e) { console.error(e.message); process.exitCode = 1; }

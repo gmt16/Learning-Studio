@@ -3,7 +3,8 @@
   const byId = id => document.getElementById(id);
   const catalog = JSON.parse(byId('index-catalog').textContent);
   const lessons = catalog.modules.flatMap(m => m.lessons);
-  const known = new Set([...lessons, ...catalog.exams].map(item => item.id));
+  const revising = (catalog.revising ?? []).flatMap(m => m.lessons);
+  const known = new Set([...lessons, ...revising, ...catalog.exams].map(item => item.id));
   const examIds = new Set(catalog.exams.map(e => e.id));
   const prefix = 'learning-index/v1/' + catalog.id + '/';
   const resultType = 'learning-index/result-v1', backupType = 'learning-index/backup-v1';
@@ -89,6 +90,7 @@
     }
     details.append(summary,list); byId('modules').append(details);
   }
+  byId('exam-section').hidden = catalog.exams.length === 0;
   for (const exam of catalog.exams) {
     const li = el('li',undefined,'exam');
     exam.files.forEach((file,index) => {
@@ -115,6 +117,7 @@
     label.textContent = done + '/' + total + ' · ' + percent + '%';
   }
   function refresh() {
+    for (const l of revising) read(l.id);
     let totalDone = 0;
     for (const m of catalog.modules) {
       let done = 0;
@@ -135,7 +138,7 @@
     }
   }
   byId('reset-course').onclick = () => {
-    if (confirm('Reset all lesson completions in this course?')) { lessons.forEach(l => write(l.id,null)); refresh(); }
+    if (confirm('Reset all lesson completions in this course?')) { [...lessons, ...revising].forEach(l => write(l.id,null)); refresh(); }
   };
   byId('reset-exams').onclick = () => {
     if (confirm('Reset all exam scores and completions?')) { const reset = Date.now(); catalog.exams.forEach(e => write(e.id,{reset})); refresh(); }

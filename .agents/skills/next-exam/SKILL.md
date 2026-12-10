@@ -49,7 +49,9 @@ Fix defects in reviewed inputs or shared assets and rerun affected validation. R
 
 Run `W publish <id>`. Only successful validation and recorded review permit publication. The journal makes artifact publication and inventory usage updates recoverable and idempotent. A retry resumes the same exam without consuming questions twice. A changed inventory invalidates a draft plan; replan and review it instead of publishing stale selection. Preserve live locks and inspect a genuinely interrupted publication before manual recovery.
 
-Deliver the exact HTML and inventory links, question count, duration, passing percentage and brief validation/limitation summary. State either that all questions are new to generated exams or how many were reused and the short reason; mention material coverage/type deviations without an exhaustive audit. Do not expose the selected questions or answers in the delivery message. End after this exam.
+After `publish` succeeds, run the sibling [next-index](../next-index/SKILL.md) skill in this chat on the same course directory. Verify the published exam HTML (including a new revision) appears in the index. If indexing was interrupted, resume it for the same publication.
+
+Deliver the exact index, HTML and inventory links, question count, duration, passing percentage and brief validation/limitation summary. State either that all questions are new to generated exams or how many were reused and the short reason; mention material coverage/type deviations without an exhaustive audit. Do not expose the selected questions or answers in the delivery message. End after this exam.
 
 Published revisions keep the same exam identity and selected question IDs, save new versioned files and preserve earlier artifacts. They do not count as a second exam usage. If a selected question becomes unusable, report the correction blocker rather than silently replacing the exam's questions. A new selection belongs in a new exam chat.
 

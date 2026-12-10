@@ -16,8 +16,9 @@ Run these prompts in Codex, in order. Replace the placeholders with your paths.
 | --- | --- | --- |
 | 1. Plan | `$next-checklist <PDF, URL, or outline text>` | Once, to define the learning objectives. |
 | 2. Teach | `$next-lesson "<path to checklist.md>"` | Once per topic, using a new chat for each lesson. |
-| 3. Assess | `$next-exam "<course directory>"` | After every lesson is complete, using a new chat for each exam. |
-| 4. Assemble | `$next-index "<course directory>"` | After all planned exams are published. Run it again to update the index. |
+| 3. Assess | `$next-exam "<course directory>"` | Once all lessons are complete, using a new chat for each exam. |
+
+When the first lesson is complete, `next-lesson` runs `next-index` to create `index.html` in the course directory. Each subsequent lesson completion and each exam publication, including revisions, refreshes that same file. Open the index from the link in the lesson or exam delivery. To refresh it manually, run `$next-index "<course directory>"`.
 
 ## Skills
 
@@ -27,7 +28,7 @@ Breaks the supplied outline into lesson-sized topics, orders them by prerequisit
 
 ### `next-lesson`
 
-Reserves the first pending topic and researches it using reliable sources. It produces a self-contained HTML lesson with a glossary and interactive quiz, plus Basic and Cloze flashcards for Anki. After validation and delivery, it marks the topic complete. Return to the same chat to resume or correct that lesson.
+Reserves the first pending topic and researches it using reliable sources. It produces a self-contained HTML lesson with a glossary and interactive quiz, plus Basic and Cloze flashcards for Anki. After validation, it marks the topic complete and adds the lesson to the course index. Return to the same chat to resume or correct that lesson.
 
 Use only HTML you wrote or obtained from a trusted source when supplying lesson sections or custom lessons. The renderer embeds section markup in the finished lesson, so active content can run in the learner’s browser even when the file is opened offline. If you only need the information from an unfamiliar web page, use its text as a reference and write the lesson markup yourself.
 

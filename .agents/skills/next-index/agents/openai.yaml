@@ -1,4 +1,4 @@
 interface:
   display_name: "Next Index"
   short_description: "Build an offline course index and track exam results"
-  default_prompt: "Use $next-index with the supplied completed course directory to create or update its offline progress dashboard."
+  default_prompt: "Use $next-index with the supplied course directory to create or update its offline progress dashboard."
