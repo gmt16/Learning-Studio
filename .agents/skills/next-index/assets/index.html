@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en-US">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Course index</title>
+<style>
+/* PALETTE */
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.6 system-ui,sans-serif }
+main { max-width:960px; margin:clamp(16px,5vw,64px) auto; padding:0 16px }
+section { background:var(--paper); border:1px solid var(--line); border-radius:14px; margin-bottom:22px; box-shadow:var(--shadow); overflow:hidden }
+#course > summary { background:linear-gradient(125deg,var(--navy),var(--blue)); color:var(--paper); padding:24px }
+summary { cursor:pointer; padding:14px 18px; font-weight:650; overflow-wrap:anywhere }
+h1,h2 { line-height:1.25 }
+summary h1 { display:inline; font-size:clamp(1.4rem,3vw,2rem) }
+h2 { margin:0; font-size:1.3rem }
+.count { display:inline-block; padding:2px 10px; border-radius:14px; background:var(--bluebg); color:var(--navy); margin-left:10px; font-size:.83rem; white-space:nowrap; font-variant-numeric:tabular-nums }
+.module,.toolbar { border-top:1px solid var(--line) }
+ul { list-style:none; margin:0; padding:0 20px 10px }
+li { padding:9px 0; overflow-wrap:anywhere }
+li + li { border-top:1px solid var(--line) }
+a { color:var(--blue) }
+.mark { color:var(--green); background:var(--greenbg); border-radius:4px; margin-right:.35em; padding:0 .2em; font-variant-emoji:text }
+button,.file { font:inherit; font-size:.9rem; font-weight:600; background:var(--paper); color:var(--blue); border:1px solid var(--line); border-radius:7px; padding:7px 12px; cursor:pointer }
+button:hover,.file:hover { background:var(--bluebg) }
+:focus-visible,.file:focus-within { outline:3px solid var(--focus); outline-offset:2px }
+.toolbar,.section-head,footer { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:14px 18px }
+.section-head { justify-content:space-between }
+.exam { display:flex; align-items:center; flex-wrap:wrap; gap:10px }
+.exam a:first-of-type { flex:1 1 240px }
+.score,#status { color:var(--muted) }
+.file { position:relative }
+.file input { position:absolute; inset:0; width:100%; opacity:0; cursor:pointer }
+#status,#storage { margin:0 18px 8px }
+#storage { color:var(--amber) }
+</style>
+</head>
+<body>
+<main>
+<noscript>Enable JavaScript to use the course index.</noscript>
+<section><details id="course" open><summary><h1 id="course-title"></h1><span class="count" id="total"></span></summary><div id="modules"></div></details>
+<div class="toolbar"><button id="reset-course">Reset Course Progress</button></div></section>
+<section><div class="section-head"><h2>Exams</h2><button id="reset-exams">Reset All Exams</button></div><ul id="exams"></ul></section>
+<footer><button id="backup">Export progress</button><label class="file">Import progress or exam result<input id="import" type="file" accept=".json,application/json"></label></footer>
+<p role="status" id="status"></p><p role="alert" id="storage"></p>
+</main>
+<script id="index-catalog" type="application/json">/* CATALOG */</script>
+<script>/* RUNTIME */</script>
+</body></html>

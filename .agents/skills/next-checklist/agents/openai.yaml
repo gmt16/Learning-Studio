@@ -1,0 +1,4 @@
+interface:
+  display_name: "Next Checklist"
+  short_description: "Turn course outlines into lesson-ready checklists"
+  default_prompt: "Use $next-checklist to turn the supplied PDF, link, or course outline into a new course checklist for next-lesson."

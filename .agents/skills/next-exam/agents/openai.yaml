@@ -1,0 +1,4 @@
+interface:
+  display_name: "Next Exam"
+  short_description: "Build offline exams from completed course lessons"
+  default_prompt: "Use $next-exam with the supplied course directory to review its question inventory and create the next offline exam."

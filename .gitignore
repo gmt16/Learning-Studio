@@ -1,0 +1,9 @@
+# Keep only the skills, project documentation, and this ignore file.
+/*
+!/.agents/
+!/.gitignore
+!/LICENSE.md
+!/README.md
+
+# Local working data at any depth.
+.work/

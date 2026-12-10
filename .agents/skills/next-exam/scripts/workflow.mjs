@@ -1,0 +1,147 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { courseIO, libraryIO, libraryRoot, ensure, sha256 } from '../../next-lesson/scripts/io.mjs';
+import { inspectChecklist } from '../../next-lesson/scripts/checklist.mjs';
+import { extract, text, parseInventory, inventoryMarkdown, reconcile, reviewQuestions } from './bank.mjs';
+import { validateSettings, selectQuestions } from './select.mjs';
+import { renderExam, validateExamHTML, labels } from './render.mjs';
+
+import { inspectBridge } from './index-bridge.mjs';
+
+export function createWorkflow(course) {
+  const root=path.resolve(libraryRoot,course), io=courseIO(path.join(root,'checklist.md'));
+  const inventory='inventory.md', journal='.work/exams/publication.json';
+  const exists=file=>fs.existsSync(io.local(file));
+  function inspect() {
+    const c=inspectChecklist(io.checklist), pending=c.items.filter(i=>!i.checked).map(i=>({id:i.id,title:i.topic,status:i.reserved?'reserved':'pending'}));
+    const missing=c.items.filter(i=>!exists(i.html_path)).map(i=>({id:i.id,path:io.relative(i.html_path)}));
+    return {status:pending.length||missing.length?'blocked':'ready',course:c.course,checklistHash:c.hash,guidance:c.general_guidance,pending,missing,
+      lessons:c.items.map(i=>({id:i.id,title:i.topic,module:i.section,metadata:i.metadata,path:io.relative(i.html_path)})),settings:exists(inventory)?readBank().settings:null};
+  }
+  function ready(){const status=inspect();ensure(status.status==='ready','Course incomplete or lesson HTML missing. Run inspect and complete the course before generating exams.');return inspectChecklist(io.checklist);}
+  function readBank(){const bank=parseInventory(io.readText(inventory));ensure(bank.course===io.relative(io.checklist),'Inventory belongs to another course.');return bank;}
+  function saveBank(bank){bank.revision=(bank.revision??0)+1;io.writeText(inventory,inventoryMarkdown(bank));}
+  function emptyBank(){return {schema:1,course:io.relative(io.checklist),revision:0,sequence:0,checklistHash:null,lessons:[],settings:null,questions:[],runs:[],exams:[]};}
+  function statePath(id){ensure(/^exam-\d{3,}$/.test(id),'Use the reserved exam ID.');return `.work/exams/${id}/state.json`;}
+  function state(id){return io.readJSON(statePath(id));}
+  function saveState(s){io.writeJSON(statePath(s.id),s);return s;}
+  const short=s=>({id:s.id,revision:s.revision,stage:s.stage,htmlPath:s.htmlPath,manifestPath:s.manifestPath,sha256:s.htmlHash,reused:s.snapshot?.reused,reuseReason:s.snapshot?.reuseReason,warnings:s.snapshot?.warnings,questionIds:s.snapshot?.questionIds});
+  function writeOnce(file,content){
+    if(exists(file)){ensure(io.readText(file)===content,'Existing published artifact differs; preserve it and inspect: '+file);return;}
+    const dest=io.local(file);fs.mkdirSync(path.dirname(dest),{recursive:true});io.local(file);
+    const temp=io.local(file+'.'+randomUUID()+'.tmp');
+    try {fs.writeFileSync(temp,content,{encoding:'utf8',flag:'wx'});fs.linkSync(temp,dest);} finally {if(fs.existsSync(temp))fs.unlinkSync(temp);}
+  }
+  function recover(){
+    if(!exists(journal))return;
+    const j=io.readJSON(journal), current=io.digest(inventory);
+    ensure(current===j.beforeHash || current===sha256(j.afterMarkdown),'Inventory changed during interrupted publication; inspect journal before proceeding.');
+    j.artifacts.forEach(a=>{ensure(sha256(a.content)===a.sha256,'Corrupt publication journal.');writeOnce(a.path,a.content);});
+    if(current!==sha256(j.afterMarkdown))io.writeText(inventory,j.afterMarkdown);
+    saveState(j.state);fs.unlinkSync(io.local(journal));
+  }
+  const locked=fn=>io.locked('.work/exams/workflow.lock',()=>{recover();return fn();});
+  function scan(c){return c.items.map(i=>{
+    const file=io.local(i.html_path),hash=io.digest(file),html=io.readText(file);ensure(io.digest(file)===hash,'Lesson changed during read; retry.');
+    ensure(/^\s*<!doctype html>/i.test(html) && /<\/html>\s*$/i.test(html),'Incomplete lesson HTML: '+i.topic);
+    const override=`.work/exams/extractions/${sha256(i.id+hash)}.json`;
+    const extracted=exists(override)?io.readJSON(override):extract(html);
+    return {id:i.id,title:i.topic,module:i.section,metadata:i.metadata,path:io.relative(file),hash,extracted};
+  });}
+  function assertFresh(bank){
+    const c=ready();ensure(c.hash===bank.checklistHash,'Checklist changed. Run sync and review affected content/settings.');
+    ensure(c.items.length===bank.lessons.length && bank.lessons.every(l=>exists(l.path)&&io.digest(l.path)===l.hash),'Lessons changed. Run sync and review affected questions.');
+  }
+  function sync(){ready();return locked(()=>{
+    const c=ready(),bank=exists(inventory)?readBank():emptyBank();
+    const before=JSON.stringify(bank);
+    if(bank.checklistHash && bank.checklistHash!==c.hash){bank.previousSettings=bank.settings;bank.settings=null;}
+    reconcile(bank,scan(c),c.hash);if(!exists(inventory)||JSON.stringify(bank)!==before)saveBank(bank);return bankSummary(bank);
+  });}
+  function bankSummary(bank){return {checklistHash:bank.checklistHash,inventoryPath:io.local(inventory),total:bank.questions.length,active:bank.questions.filter(q=>q.active).length,pending:bank.questions.filter(q=>q.active&&!q.review).length,conforming:bank.questions.filter(q=>q.active&&q.review?.status==='conforming').length,nonconforming:bank.questions.filter(q=>q.active&&q.review?.status==='nonconforming').length,extractionIssues:bank.lessons.filter(l=>l.extractionIssues.length).map(l=>({id:l.id,issues:l.extractionIssues})),settings:bank.settings};}
+  function pending(lessonId){const bank=readBank();assertFresh(bank);return {checklistHash:bank.checklistHash,lessons:bank.lessons.filter(l=>!lessonId||l.id===lessonId),questions:bank.questions.filter(q=>q.active&&(!lessonId||q.lessonId===lessonId))};}
+  function manual(input){return locked(()=>{
+    const c=ready(),entry=c.items.find(i=>i.id===input.lessonId);ensure(entry && io.digest(entry.html_path)===input.lessonHash,'Manual extraction needs a current lesson ID and hash.');
+    ensure(text(input.evidence) && Array.isArray(input.questions)&&input.questions.length>0,'Document a complete manual extraction and its evidence.');
+    ensure(new Set(input.questions.map(q=>q.locator)).size===input.questions.length,'Duplicate extraction locators.');
+    for(const q of input.questions)ensure(text(q.locator)&&q.original&&text(q.original.prompt)&&Array.isArray(q.original.options),'Manual extraction needs locator, original prompt/options/key/explanations. Preserve defects for review.');
+    io.writeJSON(`.work/exams/extractions/${sha256(entry.id+input.lessonHash)}.json`,{questions:input.questions.map(q=>({...q,extractionErrors:q.extractionErrors??[],rawExplanation:q.rawExplanation??''})),issues:[],evidence:input.evidence});
+    return {status:'imported',next:'Run sync, then review the extracted questions.'};
+  });}
+  function review(input){return locked(()=>{const bank=readBank();assertFresh(bank);reviewQuestions(bank,input);saveBank(bank);return bankSummary(bank);});}
+  function configure(input){return locked(()=>{const bank=readBank();assertFresh(bank);ensure(input.checklistHash===bank.checklistHash,'Configure against the current checklistHash.');bank.settings=validateSettings(structuredClone(input.settings),bank);saveBank(bank);return bank.settings;});}
+  function start(chat){
+    ready();ensure(text(chat),'Provide one stable chat key and reuse it.');
+    if(!exists(inventory))sync();
+    return libraryIO.locked('.work/exam-bindings.lock',()=>locked(()=>{
+      const file='.work/exam-bindings.json',index=fs.existsSync(libraryIO.local(file))?libraryIO.readJSON(file):{},key=sha256(chat),courseKey=libraryIO.relative(io.checklist);
+      const bank=readBank();assertFresh(bank);
+      let binding=index[key];
+      if(binding)ensure(binding.course===courseKey,'This chat is already bound to another course/exam. Start a new chat.');
+      else {
+        const number=1+Math.max(0,...Object.values(index).filter(b=>b.course===courseKey).map(b=>Number(b.id.slice(5))),...bank.runs.map(r=>Number(r.id.slice(5))));
+        binding={course:courseKey,id:'exam-'+String(number).padStart(3,'0')};index[key]=binding;libraryIO.writeJSON(file,index);
+      }
+      if(exists(statePath(binding.id))){const existing=state(binding.id);ensure(existing.chat===key,'Exam binding conflicts with saved state.');if(!bank.runs.some(r=>r.id===binding.id)){bank.runs.push({id:binding.id,chat:key});saveBank(bank);}return short(existing);}
+      ensure(!bank.runs.some(r=>r.id===binding.id),'Exam state missing; recover existing records instead of creating another exam.');
+      const s={id:binding.id,revision:1,chat:key,stage:'reserved'};
+      saveState(s);bank.runs.push({id:s.id,chat:key});saveBank(bank);return short(s);
+    }));
+  }
+  function plan(id){return locked(()=>{
+    const s=state(id);if(s.stage==='published')return short(s);
+    const bank=readBank();assertFresh(bank);
+    ensure(bank.lessons.every(l=>l.extractionIssues.length===0),'Resolve unsupported/incomplete lesson extraction before selection.');
+    ensure(bank.questions.filter(q=>q.active).every(q=>q.review),'Review every active question, including rejected ones, before selection.');
+    const settings=s.previous?.settings??bank.settings;ensure(settings,'Configure question count, duration, passing score and distribution first.');
+    const chosen=selectQuestions(bank,settings,s.id,s.previous?.questionIds);
+    if(s.previous){ensure(chosen.questionIds.length===s.previous.questionIds.length,'A correction must preserve the original question identities.');const order=new Map(s.previous.questionIds.map((id,i)=>[id,i]));chosen.questions.sort((a,b)=>order.get(a.id)-order.get(b.id));chosen.questionIds=chosen.questions.map(q=>q.id);}
+    s.snapshot={...chosen,examId:s.id,number:Number(s.id.slice(5)),revision:s.revision};s.inventoryHash=io.digest(inventory);s.stage='planned';delete s.contentReview;delete s.htmlHash;
+    saveState(s);return short(s);
+  });}
+  function currentPlan(s){const bank=readBank();assertFresh(bank);ensure(io.digest(inventory)===s.inventoryHash,'Inventory changed since selection. Run plan again before rendering/reviewing.');}
+  function render(id){return locked(()=>{
+    const s=state(id);if(s.stage==='published')return short(s);ensure(s.snapshot,'Run plan first.');currentPlan(s);
+    const html=renderExam(s.snapshot);s.draftPath=`.work/exams/${id}/r${s.revision}/draft.html`;io.writeText(s.draftPath,html);s.htmlHash=sha256(html);s.stage='rendered';delete s.contentReview;saveState(s);
+    return {...short(s),draftPath:io.local(s.draftPath)};
+  });}
+  function validate(id){const s=state(id),file=s.stage==='published'?s.htmlPath:s.draftPath;ensure(file,'Render first.');if(s.stage!=='published')currentPlan(s);const saved=io.readText(file);const html=s.stage==='published'?inspectBridge(saved).original:saved;ensure(sha256(html)===s.htmlHash,'HTML differs from its rendered snapshot. Rerender from reviewed inputs.');return {...validateExamHTML(html),path:io.local(file)};}
+  function recordReview(id,input){return locked(()=>{
+    const s=state(id);ensure(s.stage==='rendered','Render before recording content review.');const v=validate(id);
+    ensure(input.htmlHash===v.sha256 && input.inventoryHash===s.inventoryHash,'Review must name current HTML and inventory hashes.');
+    ensure(['content','distribution','interface'].every(k=>text(input.checks?.[k])) && Array.isArray(input.limitations),'Record evidenced content, distribution and interface checks, plus limitations.');
+    ensure(text(input.report)&&io.readText(input.report).trim(),'Save a concise content-review report within this course.');
+    ensure(Array.isArray(input.blockers)&&input.blockers.length===0,'Resolve review blockers before publishing.');
+    s.contentReview={...input,reportHash:io.digest(input.report)};saveState(s);return short(s);
+  });}
+  function publish(id){return locked(()=>{
+    const s=state(id);if(s.stage==='published'){validate(id);return short(s);}
+    const bank=readBank();currentPlan(s);validate(id);ensure(s.contentReview && io.digest(s.contentReview.report)===s.contentReview.reportHash,'Record a current content review before publishing.');
+    const suffix=s.revision===1?'':`-r${String(s.revision).padStart(2,'0')}`,stem=`Exams/${s.id}${suffix}`;
+    s.htmlPath=stem+'.html';s.manifestPath=stem+'.json';s.stage='published';
+    const record={id,revision:s.revision,questionIds:s.snapshot.questionIds,htmlPath:s.htmlPath,htmlHash:s.htmlHash,manifestPath:s.manifestPath,reused:s.snapshot.reused,reuseReason:s.snapshot.reuseReason,distribution:s.snapshot.distribution,typeDistribution:s.snapshot.typeDistribution,warnings:s.snapshot.warnings};
+    ensure(!bank.exams.some(e=>e.id===id&&e.revision===s.revision),'Revision already recorded. Recover its state instead of counting it twice.');
+    bank.exams.push(record);
+    for(const qid of s.snapshot.groupIds.flat()){const q=bank.questions.find(q=>q.id===qid);q.uses=[...new Set([...(q.uses??[]),id])];}
+    bank.revision++;
+    const manifest=JSON.stringify({schema:1,...record,snapshot:s.snapshot,contentReview:s.contentReview},null,2)+'\n';
+    const artifacts=[{path:s.htmlPath,content:io.readText(s.draftPath)},{path:s.manifestPath,content:manifest}].map(a=>({...a,sha256:sha256(a.content)}));
+    io.writeJSON(journal,{beforeHash:io.digest(inventory),afterMarkdown:inventoryMarkdown(bank),artifacts,state:s});recover();return {...short(s),htmlPath:io.local(s.htmlPath),inventoryPath:io.local(inventory)};
+  });}
+  function revise(id,chat){return locked(()=>{const s=state(id);ensure(s.chat===sha256(chat),'Use the original exam chat.');if(s.stage!=='published')return short(s);ready();s.previous={settings:s.snapshot.settings,questionIds:s.snapshot.questionIds};s.revision++;s.stage='reserved';delete s.snapshot;delete s.contentReview;delete s.htmlHash;delete s.draftPath;saveState(s);return short(s);});}
+  function status(id){return locked(()=>{const s=state(id);return {...short(s),inventoryHash:s.inventoryHash,draftPath:s.draftPath,contentReview:s.contentReview};});}
+  return {inspect,sync,pending,manual,review,configure,start,plan,render,validate,recordReview,publish,revise,status,io};
+}
+
+export function main(args){
+  if(!args.length || ['help','--help'].includes(args[0]))return {usage:'node workflow.mjs "<course-directory>" <command> [arguments]',commands:{inspect:'Read-only course readiness and checklist context',sync:'Create/reconcile inventory after checking course completion',start:'<stable-chat-key> Reserve or resume exactly one exam',pending:'[lesson-id] Export questions, original text and current reviews',import:'<json> Complete manual extraction for an unsupported lesson',review:'<json> Apply question content reviews',configure:'<json> Save evidenced fixed settings',plan:'<exam-id> Deterministic selection; no usage counted',render:'<exam-id> Render a draft',validate:'<exam-id> Validate exact HTML and input freshness','record-review':'<exam-id> <json> Record content/distribution/interface evidence',publish:'<exam-id> Commit HTML, manifest and usage atomically with recovery',status:'<exam-id> Resume context',revise:'<exam-id> <original-chat-key> Create a preserved revision of the same exam',labels:'Print all en-US UI labels for explicit translation'},schema:'Read ../references/workflow.md for JSON contracts.'};
+  const [course,command,a,b,...extra]=args;ensure(!extra.length,'Too many arguments.');if(command==='labels')return labels;
+  const api=createWorkflow(course),json=file=>api.io.readJSON(file);
+  const methods={inspect:()=>api.inspect(),sync:()=>api.sync(),start:()=>api.start(a),pending:()=>api.pending(a),import:()=>api.manual(json(a)),review:()=>api.review(json(a)),configure:()=>api.configure(json(a)),plan:()=>api.plan(a),render:()=>api.render(a),validate:()=>api.validate(a),'record-review':()=>api.recordReview(a,json(b)),publish:()=>api.publish(a),status:()=>api.status(a),revise:()=>api.revise(a,b)};
+  ensure(methods[command],'Unknown command. Use help.');return methods[command]();
+}
+if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+  try{console.log(JSON.stringify(main(process.argv.slice(2)),null,2));}catch(error){console.error(JSON.stringify({status:'error',message:error.message}));process.exitCode=1;}
+}

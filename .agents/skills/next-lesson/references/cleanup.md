@@ -1,0 +1,5 @@
+# Requested workspace cleanup
+
+Read only when the user requests cleanup. Completion does not request or authorize deletion.
+
+Perform cleanup when requested by the user, within the requested scope. For routine cleanup, remove only reproducible intermediates, obsolete backups, or unused scripts for completed work, after verifying that the final HTML and TXT files exist, required validation and technical review are recorded, and no chat/process or other topic depends on the candidates. Search project references before deleting shared or reused scripts. For the skill workflow, also verify the checklist is `[X]`; for standalone work, verify its applicable delivery criteria. Preserve retained records unless their removal is explicitly included in the request. If active work or dependencies are unresolved, leave those candidates in place and report why. Resolve each deletion target and verify it stays inside the intended `.work` topic directory, including junctions/symlinks. Cleanup must preserve final deliverables and checklist markers. Report what was removed and retained; age, `[X]`, or the `.work` name alone does not establish that a file is disposable.

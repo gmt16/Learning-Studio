@@ -1,0 +1,4 @@
+interface:
+  display_name: "Next Lesson"
+  short_description: "Create lessons with HTML quizzes and Anki flashcards"
+  default_prompt: "Use $next-lesson with the supplied course checklist to create or resume one lesson with an HTML quiz and Basic/Cloze Anki flashcards."

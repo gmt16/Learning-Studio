@@ -1,0 +1,36 @@
+---
+name: next-lesson
+description: Create or resume one checklist lesson with a self-contained HTML quiz, course glossary and Basic/Cloze Anki files. Validate, deliver and mark the topic complete.
+---
+
+# Next lesson
+
+Invoke `$next-lesson "<checklist.md>"`. One chat owns one lesson and its revisions. The checklist's parent is the course root. Generate lesson content, interface, glossary definitions, flashcards, operational logs and delivery text in **en-US** by default. Change language only on an explicit user request. Checklist language and the language of the conversation do not select an override. Retain the specified English structural headings.
+
+`W` below means `node <skill-dir>/scripts/workflow.mjs "<checklist.md>"`; `C` means `node <skill-dir>/scripts/context.mjs`. The library root is three levels above the skill. Checklist paths resolve from the library and W's inputs/outputs from the course. Use absolute script paths outside the library. Consult `workflow.mjs help <command>` for the input schema; `--full` returns detailed evidence.
+
+## 1. Reserve or resume
+
+Run `W start <stable-chat-id>` using the current chat ID or a stable key retained for this chat. On retry use that key and `W status <id>`. The binding returns the original topic even after completion. Stop when all topics are complete or reserved. Preserve live locks. Rename the chat with Codex `set_thread_title` using the full topic, omitting threadId, and record the observed result as a title event. Skill maintenance does not rename chats.
+
+Read `C topic "<checklist.md>" <id>` for audience, prerequisites, scope, version and sources. Read the [checklist contract](references/checklist.md) for ambiguous formats. Inspect existing artifacts before authoring. Save each new HTML directly in its module folder. Keep the lesson's operational log at **`.work/<id>/log.md`** under the course root, alongside its author inputs, state and review evidence. Use the returned `html_path` and `log_path`. Resume previously reserved or published HTMLs at their recorded paths. Retain continuity records; see [cleanup](references/cleanup.md) only for requested cleanup.
+
+## 2. Research, teach and render
+
+Read the [teaching and HTML contract](references/lesson.md), the [glossary contract](references/glossary.md) and the course glossary if present. Map prerequisites and objectives before drafting. Research the selected scope with web search/open tools. Do not use the integrated browser or computer-use for source recovery or lesson testing.
+
+Record research, source access, tool and generation problems only in the lesson log. Pipe JSON directly to `W record <id> -` for operational events. For a research incident provide its URL/query, observed error, resolution status, actual HTTP status if known, impact (none/minor/severe) and reason. Reuse its ID when resolving it. Use alternative evidence when available. Never infer an HTTP status. A remaining essential gap keeps the topic [O]. Inform the user that completion is blocked and link the log if needed. Include only learner-relevant applicability in the lesson and references.
+
+Apply the five-item Knowledge check contract in the teaching reference, including the difficulty mix and English question content. Author the course's `.work/<id>/lesson.json`. Run `W render-html <id> <lesson-json>` to merge new glossary entries and build the offline lesson. Use `C design` for SVG tokens. An explicit language override uses `language` and all labels listed by `workflow.mjs help labels`. For a custom HTML follow the [custom contract](references/custom-html.md) and register the saved result.
+
+## 3. Generate cards
+
+Read [Anki](references/anki.md) and the entire output of `C lesson "<saved-html-path>"`, in chunks if necessary. The reader skips only known shared CSS/runtime and retains teaching text, SVG, quiz keys and explanations. Use its exact HTML hash in `.work/<id>/notes.json` and run `W write-anki <id> <notes-json>`.
+
+## 4. Validate and deliver
+
+Run `W validate <id>`. Review evidence, scope and version, dependency order, objective-to-practice coverage, glossary completeness and sense selection, HTML/SVG accessibility, scenario reasoning, quiz keys and flashcard accuracy. Include the five question evidence rows specified in the teaching reference. Record the four review areas in one concise `content-review.md`. Record only checks performed. Use the shared non-browser interaction checks during generation. The real-browser suite is a separate maintenance check.
+
+Correct defects and revalidate. After HTML revisions regenerate affected cards or document reconciliation. Run `W record-review <id> <review-json>` against the three current file hashes, then `W prepare-delivery <id>`. Deliver the exact HTML, Basic and Cloze links, topic/version, validated total and material learner-facing scope limitations. Run `W complete <id>` in the same turn to mark [X]. If links preceded completion, report completion afterward.
+
+A correction to a central definition never authorizes changing an old lesson. Only revise a lesson explicitly identified by the user. Use `W revise <id> <stable-chat-id>` for that lesson, retaining [O] until reviewed and delivered. Inspect and adopt legacy state before a requested revision.
