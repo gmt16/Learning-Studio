@@ -20,7 +20,7 @@ function main() {
   ensure(!path.isAbsolute(planFile) && planFile.startsWith('.work/next-index/') && planFile.endsWith('.json')
     && io.relative(io.local(planFile)) === planFile, 'Keep the plan in .work/next-index/.');
   const exists = f => fs.existsSync(io.local(f));
-  function scan(prior) {
+  function scan() {
     const c = inspectChecklist(io.checklist);
     const completed = c.items.filter(i => i.checked);
     const pendingFiles = new Set(c.items.filter(i => !i.checked).map(i => io.relative(i.html_path)));
@@ -54,13 +54,10 @@ function main() {
       ensure(!published || published.htmlHash === checked.sha256, 'Published exam differs from reviewed content: ' + file);
       exams.push({file, key:data.examId, revision:data.revision ?? 1, title:data.settings.title, number:data.number, bridge, original, html});
     }
-    if (history) {
-      for (const published of history.exams) {
-        if (prior?.exams.some(e => e.key === published.id)) continue;
-        ensure(exams.some(e => e.key === published.id && e.revision === published.revision), 'Missing published exam: ' + published.htmlPath);
-      }
-    }
-    return {c, completed, exams, other};
+    const missingRevisions = (history?.exams ?? []).filter(row =>
+      !exams.some(exam => exam.key === row.id && exam.revision === row.revision)
+    ).map(row => ({ id: row.id, revision: row.revision, file: row.htmlPath }));
+    return {c, completed, exams, other, missingRevisions};
   }
   return io.locked('.work/exams/workflow.lock', () => io.locked('.work/next-index/workflow.lock', () => {
     let prior;
@@ -70,28 +67,34 @@ function main() {
       prior = JSON.parse(tag[1]);
       ensure(prior.version === 1, 'Unknown index catalog version.');
     }
-    const {c, completed, exams, other} = scan(prior);
+    const {c, completed, exams, other, missingRevisions} = scan();
+    const examByFile = new Map(exams.map(exam => [exam.file, exam]));
+    const newestFirst = (a, b) => examByFile.get(b).revision - examByFile.get(a).revision;
+    const revisionKey = row => row.id + '@' + row.revision;
+    const missing = missingRevisions.map(revisionKey);
     ensure(completed.length || exams.length || prior, 'No completed lessons or published exams found.');
     const oldModules = [...(prior?.modules ?? []), ...(prior?.revising ?? [])];
     const oldLessons = oldModules.flatMap(m => m.lessons);
     const hits = (list, predicate) => { const matches = list.filter(predicate); return matches.length === 1 ? matches[0] : undefined; };
+    const byModule = new Map();
+    for (const item of completed) {
+      if (!byModule.has(item.section)) byModule.set(item.section, []);
+      byModule.get(item.section).push(item);
+    }
     if (command === 'plan') {
       const modules = [];
-      for (const item of completed) {
-        const expected = io.relative(item.html_path);
-        const previous = oldLessons.find(l => l.key === item.id);
-        const file = other.has(expected) ? expected : previous && other.has(previous.file) ? previous.file
-          : [...other].filter(([,hash]) => previous && hash === previous.hash).map(([p]) => p).at(0);
-        const hash = other.get(file);
-        const same = hash && hits(oldLessons, l => l.hash === hash);
-        const lesson = {id:same?.id ?? previous?.id ?? randomUUID(), key:item.id, title:item.topic, file:file ?? expected, hash:hash ?? null};
-        let module = modules.find(m => m.title === item.section);
-        if (!module) { module = {title:item.section, lessons:[]}; modules.push(module); }
-        module.lessons.push(lesson);
-      }
-      for (const m of modules) {
-        const match = oldModules.find(p => p.title === m.title) ?? hits(oldModules,p => p.lessons.some(l => m.lessons.some(n => n.id === l.id)));
-        m.id = match?.id ?? randomUUID();
+      for (const [title, items] of byModule) {
+        const lessons = items.map(item => {
+          const expected = io.relative(item.html_path);
+          const previous = oldLessons.find(l => l.key === item.id);
+          const file = other.has(expected) ? expected : previous && other.has(previous.file) ? previous.file
+            : [...other].filter(([,hash]) => previous && hash === previous.hash).map(([p]) => p).at(0);
+          const hash = other.get(file);
+          const same = hash && hits(oldLessons, l => l.hash === hash);
+          return {id:same?.id ?? previous?.id ?? randomUUID(), key:item.id, title:item.topic, file:file ?? expected, hash:hash ?? null};
+        });
+        const match = oldModules.find(p => p.title === title) ?? hits(oldModules,p => p.lessons.some(l => lessons.some(n => n.id === l.id)));
+        modules.push({title, lessons, id:match?.id ?? randomUUID()});
       }
       const groups = new Map();
       for (const e of exams) {
@@ -104,17 +107,24 @@ function main() {
         }
         group.files.push(e.file);
       }
-      for (const group of groups.values()) group.files.sort((a,b) => exams.find(e=>e.file===b).revision - exams.find(e=>e.file===a).revision);
+      for (const group of groups.values()) group.files.sort(newestFirst);
       const catalog = {version:1, id:prior?.id ?? exams.find(e=>e.bridge.course)?.bridge.course ?? randomUUID(),
         title:c.course.title.replace(/\s*[—–-]\s*Checklist\s*$/i,''), modules, exams:[...groups.values()].sort((a,b) => {
           const order = id => { const i = prior?.exams.findIndex(p => p.id === id) ?? -1; return i < 0 ? Infinity : i; };
           return order(a.id) - order(b.id);
         })};
+      if (missing.length) catalog.omittedRevisions = missing.filter(key => prior?.omittedRevisions?.includes(key));
       io.writeJSON(planFile,catalog);
-      return {plan:io.local(planFile), lessons:completed.length, examFiles:exams.length};
+      const unconfirmed = missingRevisions.filter(row => !catalog.omittedRevisions.includes(revisionKey(row)));
+      return {plan:io.local(planFile), lessons:completed.length, examFiles:exams.length, missingRevisions:unconfirmed};
     }
     const catalog = io.readJSON(planFile);
     ensure(catalog.version === 1 && (!prior || prior.id === catalog.id), 'Course identity changed.');
+    const omitted = catalog.omittedRevisions ?? [];
+    ensure(Array.isArray(omitted) && omitted.every(key => missing.includes(key)), 'The missing revisions changed. Run plan again.');
+    for (const row of missingRevisions) {
+      ensure(omitted.includes(revisionKey(row)), 'Missing published revision ' + revisionKey(row) + ' (' + row.file + '). Locate the file or confirm its removal in the plan.');
+    }
     const ids = new Set(), files = new Set(), keys = new Set();
     function identity(row) {
       ensure(typeof row.title === 'string' && row.title.trim() && uuid.test(row.id) && !ids.has(row.id), 'Invalid or duplicate title/identity: ' + row.title);
@@ -125,12 +135,15 @@ function main() {
       files.add(file);
     }
     identity(catalog);
-    for (const m of catalog.modules) {
+    const moduleOrder = [...byModule.keys()];
+    for (const [moduleIndex, m] of catalog.modules.entries()) {
       identity(m);
       ensure(m.lessons.length, 'Empty module: ' + m.title);
-      for (const l of m.lessons) {
+      ensure(moduleOrder[moduleIndex] === m.title, 'Invalid checklist mapping or module order: ' + m.title);
+      const expectedLessons = byModule.get(m.title);
+      for (const [lessonIndex, l] of m.lessons.entries()) {
         identity(l);
-        ensure(completed.some(i => i.id === l.key && i.section === m.title) && !keys.has(l.key), 'Invalid checklist mapping: ' + l.key);
+        ensure(expectedLessons[lessonIndex]?.id === l.key && !keys.has(l.key), 'Invalid checklist mapping or lesson order: ' + l.key);
         keys.add(l.key);
         ensure(other.has(l.file), 'Missing lesson HTML: ' + l.file);
         uniqueFile(l.file);
@@ -152,10 +165,11 @@ function main() {
       examKeys.add(group.key);
       for (const file of group.files) {
         uniqueFile(file);
-        const e = exams.find(e => e.file === file && e.key === group.key);
-        ensure(e, 'Invalid exam mapping: ' + file);
+        const e = examByFile.get(file);
+        ensure(e && e.key === group.key, 'Invalid exam mapping: ' + file);
         updates.push({file, before:e.html, after:integrateExam(e.html,catalog.id,group.id)});
       }
+      group.files.sort(newestFirst);
     }
     ensure(exams.length === updates.length, 'Plan must cover all published exam files.');
     const json = JSON.stringify(catalog).replace(/</g,'\\u003c');

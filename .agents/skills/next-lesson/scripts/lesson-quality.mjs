@@ -1,9 +1,15 @@
 import { ensure } from './io.mjs';
+import { attribute as attr, plain } from './quiz-markup.mjs';
 import { createLinker, escapeHTML } from './glossary.mjs';
 
 const strip = html => html.replace(/<[^>]+>/g, '').replace(/&nbsp;/g,' ').trim();
 const plainDefinition = value => escapeHTML(value.replace(/\[\[[a-z][a-z0-9-]*\|([^\]]+)\]\]/g,'$1'));
-const attr = (html, name) => html.match(new RegExp('\\s'+name+'=["\']([^"\']*)["\']','i'))?.[1];
+
+function feedbackHTML(html) {
+  const scripts = html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi);
+  const tag = [...scripts].find(match => attr(match[1], 'id') === 'answer-data');
+  return tag ? JSON.parse(tag[2]).map(answer => answer.explanation).join('') : '';
+}
 
 export function inspectLessonQuality(html, entries, language = 'en-US') {
   ensure(attr(html.match(/<html\b[^>]*>/i)?.[0] ?? '', 'lang') === language, 'Unexpected lesson language.');
@@ -33,14 +39,23 @@ export function inspectLessonQuality(html, entries, language = 'en-US') {
     defined.add(id);
   }
   ensure((glossary.match(/<dt\b/gi) ?? []).length === defined.size, 'Malformed or extra glossary entry.');
-  const answers=JSON.parse(html.match(/<script\b[^>]*id="answer-data"[^>]*>([\s\S]*?)<\/script>/i)?.[1] ?? '[]');
-  const visible=html.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi,'')+answers.map(a=>a.explanation).join('');
+  const visible=html.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi,'')+feedbackHTML(html);
+  const referenceList = sections.at(-1)[2].match(/<ol\b[^>]*>([\s\S]*?)<\/ol>/i)?.[1] ?? '';
+  const sources = [...referenceList.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi)].map(item => {
+    const anchor = item[1].match(/<a\b[^>]*>/i)?.[0] ?? '';
+    return plain(attr(anchor, 'href') ?? '');
+  });
   const ids=[...visible.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
   const unique=new Set(ids);
   ensure(unique.size===ids.length,'Duplicate HTML IDs including dynamic feedback.');
   for(const match of visible.matchAll(/\bhref=["']#([^"']+)["']/g))ensure(unique.has(match[1]),'Broken internal anchor: '+match[1]);
-  for(const match of visible.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)){
+  for(const match of visible.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)){
     const target=attr(match[1],'href');
+    const citation = strip(match[2]).match(/^\[(\d+)\]$/);
+    if (citation) {
+      const expected = sources[Number(citation[1]) - 1];
+      ensure(expected && plain(target ?? '') === expected, 'Citation [' + citation[1] + '] does not match the numbered reference: ' + target);
+    }
     if(!target?.startsWith('#term-'))continue;
     const id=target.slice(6), item=byId.get(id), occurrence=attr(match[1],'id') ?? '';
     ensure(item && defined.has(id) && occurrence.startsWith('occ-'+id+'-') && /^[1-9]\d*$/.test(occurrence.slice(('occ-'+id+'-').length)),'Invalid glossary occurrence: '+occurrence);
@@ -56,8 +71,7 @@ export function inspectLessonQuality(html, entries, language = 'en-US') {
 // against its expected occurrence counts. Preserve explicit senses when replaying homonyms.
 export function inspectCustomCoverage(html, entries, language) {
   const linker=createLinker(entries,language);
-  const data=JSON.parse(html.match(/<script\b[^>]*id="answer-data"[^>]*>([\s\S]*?)<\/script>/i)?.[1] ?? '[]');
-  const visible=(html.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i)?.[1] ?? '').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'')+data.map(a=>a.explanation).join('');
+  const visible=(html.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i)?.[1] ?? '').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'')+feedbackHTML(html);
   const prose=visible.replace(/<section id="glossary">[\s\S]*?<\/section>/,'');
   const occurrences=[...prose.matchAll(/<a class="term-link"[^>]*>/g)].length;
   const restored=prose.replace(/<a class="term-link" id="occ-([a-z0-9-]+)-\d+" href="#term-[^"]+"([^>]*)>([\s\S]*?)<\/a>/g,(_,id,attrs,text)=>attrs.includes('aria-label=')?'':'[['+id+'|'+text+']]');

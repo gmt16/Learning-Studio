@@ -34,6 +34,21 @@ function prepare(c,chat='chat'){
 function draft(c,id){c.api.plan(id);c.api.render(id);const valid=c.api.validate(id),status=c.api.status(id),report=c.write(`.work/exams/${id}/content-review.md`,'Reviewed synthetic fixture: question content, distribution, shared interface.');c.api.recordReview(id,{htmlHash:valid.sha256,inventoryHash:status.inventoryHash,report,checks:{content:'Synthetic keys checked',distribution:'Requested weights checked',interface:'Shared runtime automated tests'},blockers:[],limitations:['Synthetic content']});}
 
 test('extracts every supported question and per-option explanation, retaining malformed items',()=>{const html=renderLesson({topic:'Test',module:'A',course:{}},lessonJSON(), [], 1);const result=extract(html);assert.equal(result.questions.length,8);assert.equal(result.issues.length,0);assert.deepEqual(result.questions.map(q=>q.original.correct.length),[1,1,1,1,1,2,3,4]);assert(result.questions.every(q=>q.extractionErrors.length===0));const bad=extract(html.replace('id="answer-data"','id="broken"'));assert.equal(bad.questions.length,8);assert(bad.issues.length);assert(bad.questions.every(q=>q.extractionErrors.length));assert(extract('<html>unknown quiz</html>').issues.length);});
+test('review flags URLs in conforming option explanations without blocking technical examples', async t => {
+  const f = await fixture(t), c = f.course();
+  prepare(c);
+  const { checklistHash, questions } = c.api.pending();
+  const batch = questions.slice(0, 2).map(q => ({
+    ...q.review, id:q.id, lessonHash:q.lessonHash, content:structuredClone(q.original), adjustment:'Added a synthetic URL.'
+  }));
+  batch[0].content.explanations[1] += ' See https://example.test/guide.';
+  batch[1].content.prompt += ' Use https://example.test/endpoint.';
+  const result = c.api.review({checklistHash, questions:batch});
+  assert.equal(result.warnings.length, 1);
+  assert(result.warnings[0].includes(batch[0].id + ', option B'));
+  assert.equal(c.api.pending().questions[0].review.status, 'conforming');
+});
+
 test('inventory is lossless Markdown and refuses foreign formats',()=>{const bank=standaloneBank();assert.deepEqual(parseInventory(inventoryMarkdown(bank)),bank);assert.throws(()=>parseInventory('# Existing inventory\nOther data'),/exactly one/);});
 test('reconciliation retains IDs and usage across insertions, reordered items, changes and retirement',()=>{const bank={questions:[],sequence:0},lesson={id:'L',title:'L',path:'A/L.html',module:'A',hash:'h1',extracted:{issues:[],questions:[{locator:'q1',original:content(1,'one'),extractionErrors:[]},{locator:'q2',original:content(1,'two'),extractionErrors:[]}]}};reconcile(bank,[lesson],'c');const [first,second]=bank.questions;first.uses=['exam-001'];first.review={status:'conforming'};lesson.hash='h2';lesson.extracted.questions=[{locator:'q1',original:content(1,'new'),extractionErrors:[]},{locator:'q2',original:content(1,'two'),extractionErrors:[]},{locator:'q3',original:content(1,'one'),extractionErrors:[]}];reconcile(bank,[lesson],'c');assert.equal(bank.questions.find(q=>q.original.prompt.includes('one.')).id,first.id);assert.equal(bank.questions.find(q=>q.original.prompt.includes('two.')).id,second.id);assert.deepEqual(bank.questions.find(q=>q.id===first.id).uses,['exam-001']);assert.equal(bank.questions.find(q=>q.id===first.id).review,undefined);assert.equal(bank.questions.find(q=>q.id===first.id).history.length,1);lesson.extracted.questions=[];reconcile(bank,[lesson],'c');assert(bank.questions.every(q=>!q.active));});
 test('review rejects stale evidence, missing explanations and unsupported repairs',()=>{const bank=standaloneBank(8),q=bank.questions[0],r={id:q.id,lessonHash:'wrong',status:'conforming',reason:'Reviewed',domain:'A',equivalenceGroup:'g0',language:'en-US',content:q.original,checks:{selfContained:true,keyChecked:true,explanationsChecked:true,scopeChecked:true,duplicatesChecked:true}};assert.throws(()=>reviewQuestions(bank,{checklistHash:'hash',questions:[r]}),/stale/);r.lessonHash='h';r.content={...q.original,explanations:[]};assert.throws(()=>reviewQuestions(bank,{checklistHash:'hash',questions:[r]}),/Explain every/);r.content={...q.original,prompt:'Changed'};assert.throws(()=>reviewQuestions(bank,{checklistHash:'hash',questions:[r]}),/Explain changes/);});

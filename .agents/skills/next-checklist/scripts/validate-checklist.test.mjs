@@ -15,6 +15,7 @@ Audience: Beginners.
 Prerequisites: Basic arithmetic.
 Sources: S1 — supplied outline, sections A and B (synthetic test source).
 Coverage: Two source sections mapped to two core lessons; no exclusions or supplements.
+Create lessons with [next-lesson](../.agents/skills/next-lesson/SKILL.md).
 
 ## 01 - Describing Data
 
@@ -86,7 +87,7 @@ test('PDF exam provenance preserves duplicates and labels supplementary reinforc
 
 test('URL provenance and nested destinations survive BOM/CRLF and CLI use outside the library', async t => {
   const f = await fixture(t);
-  const text = '\ufeff' + outline.replace('S1 — supplied outline, sections A and B (synthetic test source).',
+  const text = '\ufeff' + outline.replace('../.agents/', '../../.agents/').replace('SKILL.md)', 'SKILL.md "Create lessons")').replace('S1 — supplied outline, sections A and B (synthetic test source).',
     'S1 — https://example.org/syllabus (synthetic link; not consulted).').replaceAll('\n', '\r\n');
   const file = f.write(text, 'Courses/Statistics');
   const result = spawnSync(process.execPath, [f.cli, 'Courses/Statistics/checklist.md'], { cwd: workspace, encoding: 'utf8' });
@@ -98,6 +99,10 @@ test('URL provenance and nested destinations survive BOM/CRLF and CLI use outsid
 test('rejects progress, lost metadata, hidden lessons, malformed modules and ambiguous dependencies', async t => {
   const f = await fixture(t);
   const cases = [
+    [outline.replace('](../.agents/', '](../../.agents/'), /relative link/],
+    [outline.replace('[next-lesson]', 'next-lesson'), /relative link/],
+    [outline.replace(/\[next-lesson\]\([^)]+\)/, '<!-- $& -->'), /relative link/],
+    [outline.replace(/\[next-lesson\]\([^)]+\)/, '`$&`'), /relative link/],
     [outline.replace('[ ]', '[O]'), /pending/],
     [outline.replace('[ ]', '[X]'), /pending/],
     [outline.replace('01.02 -', '01.01 -'), /Duplicate topic ID/],
@@ -136,6 +141,32 @@ test('refuses paths outside the library, hidden courses, root-level files and mi
   const missing = spawnSync(process.execPath, [f.cli], { encoding: 'utf8' });
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /one checklist path/);
+});
+
+test('create writes a draft exclusively in a new or empty course and guards its destination', async t => {
+  const f = await fixture(t);
+  const draft = path.join(f.root, 'draft.md');
+  const run = dest => spawnSync(process.execPath, [f.cli, 'create', dest, draft], { cwd: workspace, encoding: 'utf8' });
+  fs.writeFileSync(draft, outline);
+  for (const dest of ['New', 'Empty']) {
+    if (dest === 'Empty') fs.mkdirSync(path.join(f.root, dest));
+    assert.equal(run(dest).status, 0);
+    const file = path.join(f.root, dest, 'checklist.md');
+    assert.equal(fs.readFileSync(file, 'utf8'), outline);
+    assert.equal(run(dest).status, 1);
+    assert.equal(fs.readFileSync(file, 'utf8'), outline);
+  }
+  fs.mkdirSync(path.join(f.root, 'Occupied'));
+  fs.writeFileSync(path.join(f.root, 'Occupied', 'lesson.html'), 'existing lesson');
+  for (const dest of ['Occupied', '.', '.hidden', '../outside']) {
+    assert.equal(run(dest).status, 1);
+  }
+  assert.deepEqual(fs.readdirSync(path.join(f.root, 'Occupied')), ['lesson.html']);
+  fs.symlinkSync(workspace, path.join(f.root, 'Link'), 'junction');
+  assert.equal(run('Link/Should-not-exist').status, 1);
+  assert(!fs.existsSync(path.join(workspace, 'Should-not-exist')));
+  fs.writeFileSync(draft, outline.replace('../.agents/', '../../.agents/'));
+  assert.equal(run('Courses/Nested').status, 0);
 });
 
 test('failed CLI validation is nonzero and preserves existing progress', async t => {

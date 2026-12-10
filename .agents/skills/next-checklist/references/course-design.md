@@ -12,7 +12,7 @@ Inventory each requirement occurrence. Map it to one or more lesson IDs; account
 
 ## Lesson boundaries
 
-Use an observable action and object in each title. One lesson should have a coherent central outcome teachable and assessable in the next-lesson package (including its 5–10-question quiz). Let complexity determine the count rather than prescribing a fixed duration or one lesson per source bullet.
+Use an observable action and object in each title. One lesson should have a coherent central outcome teachable and assessable in the next-lesson package (including its five-question quiz). Let complexity determine the count rather than prescribing a fixed duration or one lesson per source bullet.
 
 Scope explains what to teach, the intended depth, useful examples/practice, and boundaries against nearby topics. Preserve the source's cognitive demand: an objective to identify components does not become an official requirement to deploy them. For procedural/scenario objectives, include prerequisites, choice of workflow and verification where relevant. Put foundational topics before their dependents; next-lesson selects by file order, not dependency scheduling.
 

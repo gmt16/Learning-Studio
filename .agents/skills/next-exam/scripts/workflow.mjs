@@ -3,6 +3,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { courseIO, libraryIO, libraryRoot, ensure, sha256 } from '../../next-lesson/scripts/io.mjs';
+import { optionLetter } from '../../next-lesson/scripts/quiz-contract.mjs';
 import { inspectChecklist } from '../../next-lesson/scripts/checklist.mjs';
 import { extract, text, parseInventory, inventoryMarkdown, reconcile, reviewQuestions } from './bank.mjs';
 import { validateSettings, selectQuestions } from './select.mjs';
@@ -70,7 +71,23 @@ export function createWorkflow(course) {
     io.writeJSON(`.work/exams/extractions/${sha256(entry.id+input.lessonHash)}.json`,{questions:input.questions.map(q=>({...q,extractionErrors:q.extractionErrors??[],rawExplanation:q.rawExplanation??''})),issues:[],evidence:input.evidence});
     return {status:'imported',next:'Run sync, then review the extracted questions.'};
   });}
-  function review(input){return locked(()=>{const bank=readBank();assertFresh(bank);reviewQuestions(bank,input);saveBank(bank);return bankSummary(bank);});}
+  function review(input) {
+    return locked(() => {
+      const bank = readBank();
+      assertFresh(bank);
+      reviewQuestions(bank, input);
+      const warnings = [];
+      for (const question of input.questions.filter(q => q.status === 'conforming')) {
+        question.content.explanations.forEach((explanation, index) => {
+          if (/\bhttps?:\/\/\S+/i.test(explanation)) {
+            warnings.push(question.id + ', option ' + optionLetter(index) + ': check whether the URL is scenario data or an external source.');
+          }
+        });
+      }
+      saveBank(bank);
+      return { ...bankSummary(bank), warnings };
+    });
+  }
   function configure(input){return locked(()=>{const bank=readBank();assertFresh(bank);ensure(input.checklistHash===bank.checklistHash,'Configure against the current checklistHash.');bank.settings=validateSettings(structuredClone(input.settings),bank);saveBank(bank);return bank.settings;});}
   function start(chat){
     ready();ensure(text(chat),'Provide one stable chat key and reuse it.');

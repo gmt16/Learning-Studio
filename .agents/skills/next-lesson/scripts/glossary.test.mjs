@@ -77,6 +77,26 @@ test('saved definitions, dynamic feedback, exam extraction and numbering agree',
   assert.throws(()=>inspectLessonQuality(html.replace('occ-queue-2"','occ-queue-1"'),entries));
   assert.match(html,/<\/label><a class="term-link"/);
 });
+test('numbered citations identify the listed URL in teaching text and revealed feedback', () => {
+  const source = specimen();
+  source.sections[0].html += '<p>Source <a href="https://example.test/reference">[1]</a>.</p>';
+  const html = renderLesson(selection, source, entries);
+  inspectLessonQuality(html, entries);
+  const citation = '<a href="https://example.test/reference">[1]</a>';
+  for (const changed of [citation.replace('[1]', '[9]'), citation.replace('/reference', '/other'), '<A HREF = "https://example.test/other">[1]</A>']) {
+    assert.throws(() => inspectLessonQuality(html.replace(citation, changed), entries), /Citation/);
+  }
+  const feedback = html.replace(/(<script id="answer-data" type="application\/json">)([\s\S]*?)(<\/script>)/,
+    (_, open, json, close) => {
+      const answers = JSON.parse(json);
+      answers[0].explanation = answers[0].explanation.replace(citation, citation.replace('[1]', '[2]'));
+      return open + JSON.stringify(answers).replace(/</g, '\\u003c') + close;
+    });
+  assert.throws(() => inspectLessonQuality(feedback, entries), /Citation/);
+  const custom = feedback.replace('id="answer-data"', "id = 'answer-data'");
+  assert.throws(() => inspectLessonQuality(custom, entries), /Citation/);
+});
+
 test('explicit language overrides require complete UI labels and retain placeholders',()=>{
   const source={...specimen(),language:'pt-BR',labels:{...english,two:'Escolha duas.',correct:'Correta',check:'Conferir',score:'{total} de {count}, {answered} respondidas ({percent}%)'}};
   const html=renderLesson(selection,source,[]);

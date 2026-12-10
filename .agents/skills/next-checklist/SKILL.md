@@ -19,7 +19,7 @@ Read the supplied material and identify its title, audience, prerequisites, purp
 
 Record source locators and any verified revision/publication dates. Distinguish those dates from the actual consultation date. Ask for missing content when an unreadable or inaccessible portion prevents establishing scope; retain useful analysis, but do not deliver an incomplete checklist as ready. Ask only about ambiguities that materially change scope, such as conflicting exam versions. Label reasonable audience/prerequisite assumptions.
 
-Choose a separate, non-hidden course folder below the library, allowing nested destinations. Validate path containment including existing symlinks/junctions. Honor a supplied folder; if incompatible, explain and ask for an alternative. If an automatically chosen name collides with an existing course, choose a descriptive version/suffix. If an explicitly chosen destination contains a checklist or course artifacts, ask for a different destination rather than modifying them. An empty folder can be reused. Use filename-safe names and keep paths reasonably short.
+Choose a new or empty course folder inside the library. Nested destinations are supported. If an automatically chosen name collides, choose a descriptive suffix. If a supplied destination is incompatible, explain the conflict and ask for another folder.
 
 ## 2. Research and design the course
 
@@ -31,9 +31,13 @@ Before saving, account for every source requirement through mapped lessons or an
 
 ## 3. Save and validate
 
-Write only the new course's UTF-8 `checklist.md`, using the creation profile in the design reference. Create the destination directory as needed. Use exclusive file creation (for example Node `fs.writeFileSync(path, text, { encoding: 'utf8', flag: 'wx' })`) so an intervening creation cannot overwrite another checklist. On EEXIST, inspect the conflict and apply the destination rules. Corrections may edit the file created by this invocation after confirming it has not been changed by another actor. Do not create module folders, flashcards or lesson state in advance.
+Save the UTF-8 draft in a temporary file outside the destination. Create the course checklist and validate it in one command:
 
-Run with an absolute script path when outside the library:
+```sh
+node <skill-dir>/scripts/validate-checklist.mjs create "<course-folder>" "<absolute-draft.md>"
+```
+
+The command checks the destination and creates `checklist.md` exclusively. If it reports structural errors in the saved file, confirm the file still matches your draft, correct it, and rerun the read-only validator:
 
 ```sh
 node <skill-dir>/scripts/validate-checklist.mjs "<course-folder>/checklist.md"

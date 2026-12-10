@@ -14,7 +14,7 @@ Keep operational incidents in the single lesson log. Publish only technical appl
 
 Use compact numbered links throughout the lesson, including tables, callouts and quiz feedback: `<a href="SOURCE_URL">[1]</a>`. Place citations beside the supported claim; separate multiple citations with spaces (`[2] [5]`). Each number links directly to the source URL and matches its 1-based position in the lesson JSON's `references` array. Reuse the same number for the same source throughout the lesson. Inline citation labels contain only `[n]`; keep source titles and descriptions in the final reference list.
 
-End the lesson with **References and version notes**, after the technical glossary. List all sources used once in a numbered list, matching the inline numbers, with each source's linked title and relevant version/applicability notes. Apply the same convention to custom HTML. During review, check that every citation's number and URL match its reference entry.
+End the lesson with **References and version notes**, after the technical glossary. List all sources used once in a numbered list, matching the inline numbers, with each source's linked title and relevant version/applicability notes. Apply the same convention to custom HTML. Validation checks numbered links against the saved bibliography, including quiz feedback. Review whether the cited source supports the claim.
 
 ## Teaching
 

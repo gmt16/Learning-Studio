@@ -29,6 +29,12 @@ test('incremental publication preserves identities and reviewed exams and reject
   const file = path.join(exams,'exam.html'), index = path.join(course,'index.html');
   const run = (command,...args) => execFileSync(process.execPath,[path.join(root,'.agents/skills/next-index/scripts/workflow.mjs'),course,command,...args],{stdio:'pipe'});
   const catalog = html => JSON.parse(html.match(/id="index-catalog" type="application\/json">([\s\S]*?)<\/script>/)[1]);
+  const editPlan = edit => {
+    const file = path.join(course, '.work/next-index/plan.json');
+    const plan = JSON.parse(fs.readFileSync(file, 'utf8'));
+    edit(plan);
+    fs.writeFileSync(file, JSON.stringify(plan));
+  };
   const current = () => catalog(fs.readFileSync(index,'utf8'));
   const partial = text + '- [O] B - Practice\n## Later\n- [ ] C - Review\n';
   const practice = path.join(course,'Module/B - Practice.html');
@@ -45,6 +51,17 @@ test('incremental publication preserves identities and reviewed exams and reject
   const twoLessons = current();
   assert.deepEqual(twoLessons.modules[0].lessons.map(l => l.key),['A','B']);
   assert.equal(twoLessons.modules[0].lessons[0].id,firstLesson.modules[0].lessons[0].id);
+
+  editPlan(plan => plan.modules[0].lessons.reverse());
+  assert.throws(() => run('publish'), /lesson order/);
+  assert.deepEqual(current(), twoLessons);
+  fs.mkdirSync(path.join(course, 'Later'));
+  fs.writeFileSync(path.join(course, 'Later/C - Review.html'), lesson);
+  fs.writeFileSync(checklist, partial.replace('[O]', '[X]').replace('[ ]', '[X]'));
+  run('plan');
+  editPlan(plan => plan.modules.reverse());
+  assert.throws(() => run('publish'), /module order/);
+  assert.deepEqual(current(), twoLessons);
 
   fs.writeFileSync(checklist,partial);
   run('plan'); run('publish');
@@ -104,4 +121,31 @@ test('incremental publication preserves identities and reviewed exams and reject
   fs.writeFileSync(path.join(course,named),text);
   run('plan','--checklist',named); run('publish','--checklist',named);
   assert.equal(current().modules[0].lessons[0].id,firstLesson.modules[0].lessons[0].id);
+
+  const revised = exam.replace('"revision":1', '"revision":2');
+  const revisionFile = path.join(exams, 'r2.html');
+  fs.writeFileSync(revisionFile, revised);
+  bank.exams.push({id:'exam-001', revision:2, htmlPath:'Exams/r2.html', htmlHash:sha256(revised)});
+  saveBank();
+  const refresh = command => run(command, '--checklist', named);
+  refresh('plan');
+  editPlan(plan => plan.exams.find(group => group.key === 'exam-001').files.reverse());
+  refresh('publish');
+  assert.deepEqual(current().exams[0].files, ['Exams/r2.html', 'Exams/renamed.html']);
+  const withRevision = fs.readFileSync(index, 'utf8');
+  fs.unlinkSync(revisionFile);
+  assert.throws(() => refresh('publish'), /Missing published revision exam-001@2/);
+  const planned = JSON.parse(refresh('plan'));
+  assert.deepEqual(planned.missingRevisions, [{id:'exam-001', revision:2, file:'Exams/r2.html'}]);
+  assert.throws(() => refresh('publish'), /Missing published revision/);
+  assert.equal(fs.readFileSync(index, 'utf8'), withRevision);
+  editPlan(plan => plan.omittedRevisions.push('exam-001@2'));
+  refresh('publish');
+  assert.deepEqual(JSON.parse(refresh('plan')).missingRevisions, []);
+  refresh('publish');
+  assert.deepEqual(current().exams[0].files, ['Exams/renamed.html']);
+  fs.writeFileSync(revisionFile, revised);
+  refresh('plan'); refresh('publish');
+  assert.deepEqual(current().exams[0].files, ['Exams/r2.html', 'Exams/renamed.html']);
+  assert.equal(current().omittedRevisions, undefined);
 });

@@ -1,13 +1,38 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inspectChecklist } from '../../next-lesson/scripts/checklist.mjs';
-import { libraryRoot, safeName } from '../../next-lesson/scripts/io.mjs';
+import { ensure, libraryIO, libraryRoot, safeName } from '../../next-lesson/scripts/io.mjs';
 
 export const reviewRequired = [
   'Verify every source requirement against the lesson mapping and coverage summary.',
   'Check source access, locators, version boundaries and teaching references.',
   'Review English, lesson size, scope overlap and supplementary rationale.'
 ];
+
+const lessonSkill = fileURLToPath(new URL('../../next-lesson/SKILL.md', import.meta.url));
+
+export function createChecklist(destination, draft) {
+  const folder = libraryIO.local(destination);
+  // Walk from the library so existing junctions are checked before creating descendants.
+  const parts = libraryIO.relative(folder).split('/');
+  for (const name of parts) {
+    ensure(!name.startsWith('.') && safeName(name) === name, 'Use a visible, filename-safe course directory.');
+  }
+  const bytes = fs.readFileSync(draft);
+  new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  let current = libraryRoot;
+  for (const part of parts) {
+    current = libraryIO.local(path.join(current, part));
+    fs.mkdirSync(current, { recursive: true });
+    const resolved = fs.realpathSync(libraryIO.local(current));
+    ensure(!libraryIO.relative(resolved).split('/').some(name => name.startsWith('.')), 'Course resolves inside a hidden directory.');
+  }
+  ensure(fs.readdirSync(folder).length === 0, 'Choose an empty or new course directory: ' + folder);
+  const checklist = libraryIO.local(path.join(folder, 'checklist.md'));
+  fs.writeFileSync(checklist, bytes, { flag: 'wx' });
+  return validateChecklist(checklist);
+}
 
 // Read-only creation-profile checks. The consumer parser owns Markdown semantics.
 export function validateChecklist(input) {
@@ -39,6 +64,15 @@ export function validateChecklist(input) {
     require(Boolean(field(state.general_guidance, name)), 'Missing nonempty header field: ' + name + '.');
   }
   require(field(state.general_guidance, 'Language') === 'en-US', 'Set Language: en-US before the modules.');
+
+  const folder = path.dirname(state.checklist);
+  const header = state.general_guidance.replace(/<!--[\s\S]*?(?:-->|$)|(`+)[\s\S]*?\1/g, ' ');
+  const links = header.matchAll(/(?<![!\\])\[[^\]\n]+\]\(\s*(?:<([^>\n]+)>|([^\s)]+))(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?[ \t]*\)/g);
+  const linksToLesson = [...links].some(match => {
+    const href = match[1] ?? match[2];
+    return !path.isAbsolute(href) && path.relative(path.resolve(folder, href), lessonSkill) === '';
+  });
+  require(linksToLesson, 'Include a relative link to next-lesson in the header: ' + path.relative(folder, lessonSkill).split(path.sep).join('/'));
 
   const headings = lines.filter(line => /^##\s/.test(line));
   const moduleNumbers = new Set();
@@ -106,13 +140,17 @@ export function validateChecklist(input) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   if (args.length === 1 && ['--help', 'help'].includes(args[0])) {
-    console.log('Usage: node validate-checklist.mjs <course-folder/checklist.md>\nPaths resolve from the library. Read-only; validates new, pending checklists.');
-  } else if (args.length !== 1) {
-    console.error(JSON.stringify({ status: 'failed', errors: ['Provide one checklist path. Use --help for usage.'] }));
-    process.exitCode = 1;
+    console.log('Usage: node validate-checklist.mjs <course-folder/checklist.md>\n       node validate-checklist.mjs create <course-folder> <draft.md>\nCourse paths resolve from the library. The draft path resolves from the working directory.');
   } else {
-    const result = validateChecklist(args[0]);
-    console.log(JSON.stringify(result, null, 2));
-    if (result.status !== 'passed') process.exitCode = 1;
+    try {
+      const create = args[0] === 'create' && args.length === 3;
+      ensure(create || args.length === 1, 'Provide one checklist path or use create <course-folder> <draft.md>. Use --help for usage.');
+      const result = create ? createChecklist(args[1], args[2]) : validateChecklist(args[0]);
+      console.log(JSON.stringify(result, null, 2));
+      if (result.status !== 'passed') process.exitCode = 1;
+    } catch (error) {
+      console.error(JSON.stringify({ status: 'failed', errors: [error.message] }));
+      process.exitCode = 1;
+    }
   }
 }
