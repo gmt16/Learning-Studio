@@ -27,7 +27,7 @@ export function languageSettings(input) {
     ensure(labels[key].includes(placeholder), 'Missing UI placeholder ' + placeholder);
   return { language, labels };
 }
-export function renderLesson(selection, input, entries = [], contract = 2) {
+export function renderLesson(selection, input, entries = [], contract = 2, referenceFormat = 2) {
   const legacy = contract === 1;
   const { language, labels } = languageSettings(input);
   const linker = createLinker(entries, language, labels);
@@ -54,7 +54,7 @@ export function renderLesson(selection, input, entries = [], contract = 2) {
     ensure(/^https?:\/\//.test(ref.url) && requiredText(ref.title) && requiredText(ref.note), 'Provide source URL, title and applicability.');
     refs.set(ref.id, { ...ref, number: i + 1 });
   }
-  const headings = [...sections, {id:'quiz',title:'Knowledge check'}, {id:'glossary',title:'Technical Glossary'}, {id:'references',title:'References and version notes'}];
+  const headings = [...sections, {id:'quiz',title:'Knowledge check'}, {id:'glossary',title:'Technical Glossary'}, {id:'references',title:referenceFormat === 1 ? 'References and version notes' : 'Lesson references'}];
   const heading = i => (i+1) + '. ' + e(headings[i].title);
   const h2 = i => '<h2>' + heading(i) + '</h2>';
   const link = (url, label) => '<a href="' + e(url) + '">' + label + '</a>';
@@ -102,7 +102,7 @@ export function renderLesson(selection, input, entries = [], contract = 2) {
   const note=txt(input.version_note);
   const refHTML=ref=>'<li id="'+ref.id+'">'+link(ref.url,e(ref.title))+'<small>'+e(ref.note)+'</small></li>';
   const referenceList=references.map(ref=>linker.fragment(refHTML(ref))).join('');
-  const glossary=linker.glossary(references);
+  const glossary=linker.glossary(references, referenceFormat === 1 ? null : (input.glossarySourceTitles ?? {}));
   const tail='<section id="glossary">'+h2(sections.length+1)+glossary+'<a id="glossary-return" hidden>'+e(labels.back)+'</a></section><section id="references">'+h2(sections.length+2)+'<p>'+note+'</p><ol class="references">'+referenceList+references.slice(input.references.length).map(refHTML).join('')+'</ol></section>';
   return '<!DOCTYPE html><html lang="'+language+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+e(title)+(course.version ? ' | '+e(course.version) : '')+'</title><style>'+css+'</style></head><body><a class="skip" href="#main">'+e(labels.skip)+'</a>'+header+'<div class="layout"><nav aria-label="'+e(labels.contents)+'"><h2>'+e(labels.contents)+'</h2><ol>'+toc+'</ol></nav><main id="main">'+body+quiz+tail+'</main></div><footer>'+e(labels.original)+' · '+language+'</footer><div id="term-tooltip" aria-hidden="true" hidden></div><script id="answer-data" type="application/json">'+encode(answers)+'</script><script id="lesson-labels" type="application/json">'+encode(runtimeLabels)+'</script><script>'+quizCode+'</script></body></html>\n';
 }

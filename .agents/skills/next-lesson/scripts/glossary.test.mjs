@@ -77,6 +77,21 @@ test('saved definitions, dynamic feedback, exam extraction and numbering agree',
   assert.throws(()=>inspectLessonQuality(html.replace('occ-queue-2"','occ-queue-1"'),entries));
   assert.match(html,/<\/label><a class="term-link"/);
 });
+test('each definition links to its page title and glossary-only pages stay out of lesson references', () => {
+  const source = specimen();
+  const url = 'https://example.test/buffers';
+  const withBufferSource = entries.map(item => item.id === 'buffer' ? { ...item, source: url } : item);
+  assert.throws(() => renderLesson(selection, source, withBufferSource), /glossary source page title/);
+  source.glossarySourceTitles = { [url]: 'Buffers & storage' };
+  const html = renderLesson(selection, source, withBufferSource);
+  inspectLessonQuality(html, withBufferSource);
+  assert.ok(html.includes('<br><small class="definition-source"><a href="' + url + '">Buffers &amp; storage</a></small>'));
+  const references = html.split('<section id="references">')[1].split('</section>')[0];
+  assert.ok(references.includes('Lesson references') && !references.includes(url));
+  const legacy = renderLesson(selection, source, withBufferSource, 2, 1);
+  inspectLessonQuality(legacy, withBufferSource, 'en-US', 1);
+});
+
 test('numbered citations identify the listed URL in teaching text and revealed feedback', () => {
   const source = specimen();
   source.sections[0].html += '<p>Source <a href="https://example.test/reference">[1]</a>.</p>';

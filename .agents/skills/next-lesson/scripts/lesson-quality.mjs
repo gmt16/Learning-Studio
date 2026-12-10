@@ -11,7 +11,7 @@ function feedbackHTML(html) {
   return tag ? JSON.parse(tag[2]).map(answer => answer.explanation).join('') : '';
 }
 
-export function inspectLessonQuality(html, entries, language = 'en-US') {
+export function inspectLessonQuality(html, entries, language = 'en-US', referenceFormat = 2) {
   ensure(attr(html.match(/<html\b[^>]*>/i)?.[0] ?? '', 'lang') === language, 'Unexpected lesson language.');
   const byId = new Map(entries.filter(e=>e.language===language).map(e=>[e.id,e]));
   const main = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1];
@@ -20,7 +20,7 @@ export function inspectLessonQuality(html, entries, language = 'en-US') {
   const headings = sections.map(s=>strip(s[1]));
   ensure(['quiz','glossary','references'].every((id,i)=>attr(sections.at(i-3)?.[0].split('>')[0] ?? '', 'id')===id), 'Missing quiz, glossary or references section.');
   ensure(headings.length>=5 && headings.every((h,i)=>h.startsWith((i+1)+'. ')), 'Sections must be numbered consecutively.');
-  ensure(headings[0]==='1. Purpose and learning objectives' && ['Knowledge check','Technical Glossary','References and version notes'].every((s,i)=>headings.at(i-3)===(headings.length-2+i)+'. '+s),'Unexpected first or final section headings.');
+  ensure(headings[0]==='1. Purpose and learning objectives' && ['Knowledge check','Technical Glossary',referenceFormat === 1 ? 'References and version notes' : 'Lesson references'].every((s,i)=>headings.at(i-3)===(headings.length-2+i)+'. '+s),'Unexpected first or final section headings.');
   const opening = sections[0][2].trim().replace(/<(?:\/?)(?:a|abbr|strong|em|code|span)\b[^>]*>/gi, '').replace(/>\s+</g,'><');
   ensure(/^<h3>Purpose<\/h3><p>[^<>]+<\/p><h3>Prerequisites<\/h3><ul>(?:<li>[^<>]+<\/li>)+<\/ul><h3>Learning objectives<\/h3><ul>(?:<li>[^<>]+<\/li>)+<\/ul>$/.test(opening), 'Opening must contain only Purpose, Prerequisites and Learning objectives.');
   const nav = html.match(/<nav\b[^>]*>([\s\S]*?)<\/nav>/i)?.[1] ?? '';
@@ -30,12 +30,16 @@ export function inspectLessonQuality(html, entries, language = 'en-US') {
     ensure(links.some(link=>attr(link[1],'href')==='#'+id && strip(link[2])===headings[i]),'Missing or mismatched table of contents link: '+headings[i]);
   }
   const glossary=sections.at(-2)[2], defined=new Set(), used=new Set();
-  for(const match of glossary.matchAll(/<dt\b([^>]*)>([\s\S]*?)<\/dt>\s*<dd><span class="definition">((?:(?!<\/dd>)[\s\S])*)<\/span>\s*<a\b[^>]*>[^<]*<\/a>\s*<\/dd>/gi)){
+  for(const match of glossary.matchAll(/<dt\b([^>]*)>([\s\S]*?)<\/dt>\s*<dd><span class="definition">((?:(?!<\/dd>)[\s\S])*)<\/span>((?:(?!<\/dd>)[\s\S])*)<\/dd>/gi)){
     const id=attr(match[1],'id')?.replace(/^term-/,'');
     const item=byId.get(id);
     ensure(item && !defined.has(id),'Unknown or duplicate local glossary entry: '+id);
     ensure(strip(match[2].match(/<dfn>([\s\S]*?)<\/dfn>/)?.[1] ?? '')===escapeHTML(item.term) && strip(match[3])===plainDefinition(item.definition),'Definition differs from central glossary: '+id);
-    ensure(match[0].includes('href="'+escapeHTML(item.source)+'"'),'Glossary source differs: '+id);
+    const citation = referenceFormat === 1
+      ? match[4].trim().match(/^<a\b([^>]*)>\[(\d+)\]<\/a>$/i)
+      : match[4].trim().match(/^<br\s*\/?>\s*<small class="definition-source"><a\b([^>]*)>([^<]+)<\/a><\/small>$/i);
+    ensure(citation && attr(citation[1], 'href') === escapeHTML(item.source), 'Glossary source differs: ' + id);
+    if (referenceFormat !== 1) ensure(citation[2].trim() && !/^\[\d+\]$|^Definition — /i.test(citation[2]), 'Missing glossary page title: ' + id);
     defined.add(id);
   }
   ensure((glossary.match(/<dt\b/gi) ?? []).length === defined.size, 'Malformed or extra glossary entry.');

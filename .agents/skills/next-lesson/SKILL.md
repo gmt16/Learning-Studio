@@ -21,6 +21,8 @@ Read the [teaching and HTML contract](references/lesson.md), the [glossary contr
 
 Record research, source access, tool and generation problems only in the lesson log. Pipe JSON directly to `W record <id> -` for operational events. For a research incident provide its URL/query, observed error, resolution status, actual HTTP status if known, impact (none/minor/severe) and reason. Reuse its ID when resolving it. Use alternative evidence when available. Never infer an HTTP status. A remaining essential gap keeps the topic [O]. Inform the user that completion is blocked and link the log if needed. Include only learner-relevant applicability in the lesson and references.
 
+Place each glossary source’s linked page title below its definition. Reserve the final **Lesson references** for sources supporting the lesson text and quiz.
+
 Apply the five-item Knowledge check contract in the teaching reference, including the difficulty mix and English question content. Author the course's `.work/<id>/lesson.json`. Run `W render-html <id> <lesson-json>` to merge new glossary entries and build the offline lesson. Use `C design` for SVG tokens. An explicit language override uses `language` and all labels listed by `workflow.mjs help labels`. For a custom HTML follow the [custom contract](references/custom-html.md) and register the saved result.
 
 ## 3. Generate cards

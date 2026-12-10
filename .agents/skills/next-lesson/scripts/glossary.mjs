@@ -161,7 +161,7 @@ export function createLinker(entries, language, labels = {}) {
     }
     return out;
   }
-  function glossary(references) {
+  function glossary(references, sourceTitles = {}) {
     const definitions = new Map(), scopes = new Map();
     // Iterating the live Set includes terms introduced by definitions; cycles terminate.
     for (const id of used) {
@@ -170,12 +170,22 @@ export function createLinker(entries, language, labels = {}) {
       scopes.set(id, fragment(escapeHTML(item.scope), id));
     }
     return '<dl class="technical-glossary">' + [...terms.values()].filter(item => used.has(item.id)).map(item => {
-      let index = references.findIndex(ref => ref.url === item.source);
-      if (index < 0) {
-        index = references.length;
-        references.push({ id: 'glossary-source-' + (index + 1), title: definitionLabel + ' — ' + new URL(item.source).hostname, url: item.source, note: '' });
+      const link = '<a href="' + escapeHTML(item.source) + '">';
+      let citation;
+      if (sourceTitles !== null) {
+        const title = sourceTitles[item.source] ?? references.find(ref => ref.url === item.source)?.title;
+        ensure(line(title), 'Provide the glossary source page title for ' + item.source);
+        citation = '<br><small class="definition-source">' + link + escapeHTML(title) + '</a></small>';
+      } else {
+        // Replay lessons saved before definition sources were displayed locally.
+        let index = references.findIndex(ref => ref.url === item.source);
+        if (index < 0) {
+          index = references.length;
+          references.push({ id: 'glossary-source-' + (index + 1), title: definitionLabel + ' — ' + new URL(item.source).hostname, url: item.source, note: '' });
+        }
+        citation = ' ' + link + '[' + (index + 1) + ']</a>';
       }
-      return '<dt id="term-' + item.id + '" tabindex="-1"><dfn>' + escapeHTML(item.term) + '</dfn>' + (item.scope ? ' <small>(' + scopes.get(item.id) + ')</small>' : '') + '</dt><dd><span class="definition">' + definitions.get(item.id) + '</span> <a href="' + escapeHTML(item.source) + '">[' + (index + 1) + ']</a></dd>';
+      return '<dt id="term-' + item.id + '" tabindex="-1"><dfn>' + escapeHTML(item.term) + '</dfn>' + (item.scope ? ' <small>(' + scopes.get(item.id) + ')</small>' : '') + '</dt><dd><span class="definition">' + definitions.get(item.id) + '</span>' + citation + '</dd>';
     }).join('') + '</dl>';
   }
   return { fragment, glossary, used };

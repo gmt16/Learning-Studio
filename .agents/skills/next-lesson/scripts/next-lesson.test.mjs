@@ -260,6 +260,7 @@ test('parallel renders merge course entries, keep separate topic logs and preser
   const first = a.api.start('queue-a'), second = a.api.start('queue-b');
   function inputWithTerm(id, word) {
     const source = lesson();
+    source.glossarySourceTitles = { ['https://example.com/'+word]: 'Measuring ' + word };
     source.purpose = 'Explain ' + word + ' in this exercise.';
     source.glossary = [{ id:word, term:word, definition:'Synthetic definition of the subject.', source:'https://example.com/'+word }];
     return a.input('lesson',source,id);
@@ -307,6 +308,7 @@ test('a central correction leaves a completed HTML intact; only a named revision
   const f=await fixture(t), a=f.course('Glossary');
   const selection=a.api.start('published');
   const source=lesson();
+  source.glossarySourceTitles = { 'https://example.com/measurement': 'Measuring latency' };
   source.purpose='Interpret latency.';
   const glossary=[{id:'latency',term:'latency',definition:'Time until a response arrives.',source:'https://example.com/measurement'}];
   const input=a.input('lesson',{...source,glossary});

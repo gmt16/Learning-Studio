@@ -88,10 +88,10 @@ function withGlossary(additions, action) {
 }
 function verifyGlossary(state) {
   const html = readText(state.html_path), entries = readGlossary(io);
-  inspectLessonQuality(html, entries, state.language ?? 'en-US');
+  inspectLessonQuality(html, entries, state.language ?? 'en-US', state.reference_format ?? 1);
   if (state.author_input) {
     const source = readJSON(local(state.author_input, topicDir(state.id)));
-    ensure(renderLesson(state, source, entries, state.quiz_contract ?? 1) === html, 'Saved HTML differs from its current author input or course glossary. Render again and reconcile cards.');
+    ensure(renderLesson(state, source, entries, state.quiz_contract ?? 1, state.reference_format ?? 1) === html, 'Saved HTML differs from its current author input or course glossary. Render again and reconcile cards.');
   } else inspectCustomCoverage(html, entries, state.language ?? 'en-US');
 }
 function save(filename, state) { state.updated_at = stamp(); writeJSON(filename, state); }
@@ -235,6 +235,7 @@ function record(id, input) {
         inspectLessonQuality(html, entries, language);
         inspectCustomCoverage(html, entries, language);
       });
+      state.reference_format = 2;
       state.quiz_contract = 2;
       state.language = language;
       delete state.author_input;
@@ -260,11 +261,13 @@ function renderHTML(id, input) {
     const source = readJSON(input);
     // A retry may replay a saved, pre-contract lesson. Explicit revision selects the new contract.
     const contract = state.quiz_contract ?? (state.author_input && state.html_sha256 ? 1 : 2);
+    const referenceFormat = state.reference_format ?? (state.html_sha256 ? 1 : 2);
     const html = withGlossary(source.glossary ?? [], entries => {
-      const output = renderLesson(state, source, entries, contract);
-      inspectLessonQuality(output, entries, source.language);
+      const output = renderLesson(state, source, entries, contract, referenceFormat);
+      inspectLessonQuality(output, entries, source.language, referenceFormat);
       return output;
     });
+    state.reference_format = referenceFormat;
     state.quiz_contract = contract;
     state.author_input = relative(path.join(topicDir(id), 'lesson.json'));
     if (local(input) !== local(state.author_input)) writeJSON(state.author_input, source);
@@ -413,6 +416,7 @@ function revise(id, chatId) {
     libraryIO.writeJSON(pointer, { id, checklist: libraryIO.relative(io.checklist), state_path: libraryIO.relative(filename) });
     const selected = active(state, true);
     if (selected.checked) reopen(local(state.checklist), state.selection_sha256, id);
+    state.reference_format = 2;
     state.quiz_contract = 2;
     invalidate(state, 'Requested revision');
     state.current_stage = 'revising'; save(filename, state);
@@ -430,7 +434,7 @@ const help = {
   status: 'status <topic-id>: read-only reconciliation of records and actual files. Legacy state requires inspection/adopt.',
   adopt: 'adopt <existing-state-json>: preserves a backup and the original selection hash; reserved topics only; renew full-set validation/review.',
   record: { usage: 'record <topic-id> <event-json>', fields: { kind: 'title | research | html | reconciliation | milestone | interruption', summary: 'English by default; pipe operational events via stdin using -', status: 'title only: succeeded | failed | unavailable', incident: 'research only: {url, error, status, http_status?, impact:none|minor|severe, impact_reason}; preserve resolved incidents', report: 'reconciliation only: project-relative report under .work/<id>; explain why HTML changes do not change cards' } },
-  'render-html': { usage: 'render-html <topic-id> <lesson-json>', fields: { purpose: 'Purpose text', prerequisites: '[knowledge needed]', objectives: '[observable actions]', glossary: 'New sourced entries only; see references/glossary.md', language: 'en-US by default; only override on explicit request with translated labels', subtitle: 'Plain text', version_note: 'Learner-facing applicability only', sections: '[{id, title (without number), html}]; include selected Exam/Scope and all required teaching content', references: '[{id, title, url, note}]; sources actually used, with version boundaries', questions: '[{prompt, options:[text], correct:[A,...], explanations:[one per option], section:section-id, references:[ref-id], scenario:boolean, difficulty:Easy|Medium|Hard, exhibit?:plain multiline text}]; five en-US items with correct counts 1/1/2/3/4 and difficulty counts 1/2/2' }, note: 'Optional shared renderer; content and explanations require research/review. Existing/custom HTML can instead be saved directly and recorded with kind:html.' },
+  'render-html': { usage: 'render-html <topic-id> <lesson-json>', fields: { purpose: 'Purpose text', prerequisites: '[knowledge needed]', objectives: '[observable actions]', glossary: 'New sourced entries only; see references/glossary.md', glossarySourceTitles: 'Map glossary source URLs to verified page titles, including reused definitions', language: 'en-US by default; only override on explicit request with translated labels', subtitle: 'Plain text', version_note: 'Learner-facing applicability only', sections: '[{id, title (without number), html}]; include selected Exam/Scope and all required teaching content', references: '[{id, title, url, note}]; sources actually used, with version boundaries', questions: '[{prompt, options:[text], correct:[A,...], explanations:[one per option], section:section-id, references:[ref-id], scenario:boolean, difficulty:Easy|Medium|Hard, exhibit?:plain multiline text}]; five en-US items with correct counts 1/1/2/3/4 and difficulty counts 1/2/2' }, note: 'Optional shared renderer; content and explanations require research/review. Existing/custom HTML can instead be saved directly and recorded with kind:html.' },
   'write-anki': { usage: 'write-anki <topic-id> <notes-json>', fields: { html_sha256: 'Original saved HTML hash from context.mjs lesson', session_name: 'Short title with topic ID; preserve on retries', basic: '[{front,back}]', cloze: '[text containing {{c1::answer}}]' }, note: 'Both useful types required; hard budget 30 generated cards; never pad. Rephrased quotes required; tabs/newlines in fields become spaces.' },
   validate: 'validate <topic-id>: reopen saved HTML/TXT, write workflow-validation.json. Custom quiz engines require documented non-browser tests. Automatic pass never implies technical or visual review.',
   'record-review': { usage: 'record-review <topic-id> <review-json>', fields: { sha256: '{html,basic,cloze} from current files', checks: '{technical,html_code,quiz,anki_content}: each {status:passed, report:project-relative evidence path under .work/<id>}', blockers: '[] only after required gaps are resolved', limitations: '[] or actual limitations', omissions: '[] or material omissions', corrections: '[] or verified corrections' }, note: 'Technical: sources/scope/version/quiz keys. HTML/code: structure, palette, SVG, accessibility, responsive CSS, anchors, self-containment. Quiz: document objective, teaching passage, official source/version and reasoning per question. Review the five-item mix, independence, distractors, English, keys, exhibits and all interaction cases. Anki: the card that exercises the central lesson objective (see references/anki.md), accuracy, context, semantic duplicates, budget prioritization and HTML reconciliation. Record only performed checks.' },
