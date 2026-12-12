@@ -1,49 +1,37 @@
 # Learning Studio
 
-**TL;DR** — Four Codex skills turn a syllabus or exam guide into an offline study kit. The checklist guides lesson creation, lesson quizzes supply the exam questions, and an index brings the material and learner progress together.
+Turn a syllabus or exam guide into an offline course with HTML lessons, quizzes, Anki flashcards and timed practice exams.
 
-## Getting started
+## Get started
 
-1. Install Node.js and run `node --version` in a terminal to confirm it is available. The project has been tested with Node.js 24.
-2. Clone this repository and open its root folder in Codex. Keep all four skills together in `.agents/skills/`. They share scripts and use the repository root to locate your courses.
-3. Start a chat in the project and give `$next-checklist` a syllabus PDF, a URL, or an outline in plain text. It writes `checklist.md` in a new or empty course folder. Use that file in a new chat to create your first lesson with `$next-lesson`.
+1. Install Node.js 24.
+2. Clone this repository and open its root folder in Codex.
+3. Run the prompts below in Codex. Replace `My Course` with your course folder name.
 
-## Workflow
+| Prompt | When to use it |
+| --- | --- |
+| `$next-checklist <PDF, URL or outline>` | Once at the start of a course. |
+| `$next-lesson "My Course/checklist.md"` | Once per lesson. |
+| `$next-exam "My Course"` | After all lessons are complete. |
+| `$next-index "My Course"` | Only if you need a manual refresh. |
 
-Run these prompts in Codex, in order. Replace the placeholders with your paths.
+Start a new chat for each lesson or exam. Return to the original chat for corrections.
 
-| Step | Prompt | When to run it |
-| --- | --- | --- |
-| 1. Plan | `$next-checklist <PDF, URL, or outline text>` | Once, to define the learning objectives. |
-| 2. Teach | `$next-lesson "<path to checklist.md>"` | Once per topic, using a new chat for each lesson. |
-| 3. Assess | `$next-exam "<course directory>"` | Once all lessons are complete, using a new chat for each exam. |
+## How the skills work
 
-When the first lesson is complete, `next-lesson` runs `next-index` to create `index.html` in the course directory. Each subsequent lesson completion and each exam publication, including revisions, refreshes that same file. Open the index from the link in the lesson or exam delivery. To refresh it manually, run `$next-index "<course directory>"`.
+**`next-checklist`** breaks your syllabus or exam guide into lessons and puts prerequisites first. It saves the outline and learning goals in `checklist.md`.
 
-## Skills
+**`next-lesson`** finds the first unfinished topic, researches it and creates an HTML lesson with a glossary, a quiz and Anki flashcards. It then marks the topic complete.
 
-### `next-checklist`
+**`next-exam`** asks about format, coverage and question reuse on the first run. It builds timed exams from lesson quizzes using your saved preferences and question history. After submission, you can review explanations for each answer.
 
-Breaks the supplied outline into lesson-sized topics, orders them by prerequisite, and maps each topic back to its source. The resulting checklist defines what each lesson should cover.
+**`next-index`** updates the course dashboard automatically after each lesson or exam. Open `index.html` offline to study, track progress and review scores.
 
-### `next-lesson`
+## Keep your work safe
 
-Reserves the first pending topic and researches it using reliable sources. It produces a self-contained HTML lesson with a glossary and a five-question interactive quiz, plus Basic and Cloze flashcards for Anki. After validation, it marks the topic complete and adds the lesson to the course index. Return to the same chat to resume or correct that lesson.
+- Back up the entire course folder, including `.work/`. Git ignores course data.
+- Use only trusted custom HTML. Scripts can run even when you are offline.
 
-Use only HTML you wrote or obtained from a trusted source when supplying lesson sections or custom lessons. The renderer embeds section markup in the finished lesson, so active content can run in the learner’s browser even when the file is opened offline. If you only need the information from an unfamiliar web page, use its text as a reference and write the lesson markup yourself.
+Report bugs or suggest corrections through GitHub Issues. For content corrections, include a source.
 
-### `next-exam`
-
-Reviews questions from the completed lessons and selects them by topic coverage and prior use. It publishes a timed, offline HTML exam. After submission, learners can review their score, read the explanation for each option, and revisit the source lesson.
-
-### `next-index`
-
-Builds an offline dashboard for opening lessons and exams. The index follows checklist order and lists the newest revision of each exam first. If a revision listed in the exam inventory is missing, the refresh identifies it so you can restore it or confirm its removal. Opening a lesson marks it as read. Finishing an exam launched from the dashboard updates its latest score. Learners can export and restore their progress or import a result from an exam taken separately.
-
-## Feedback and issues
-
-Use GitHub Issues for bug reports, content corrections, and suggestions. For bugs, include steps to reproduce and the expected and actual results. For corrections, include a supporting source. The maintainer handles code changes directly.
-
-## License
-
-Learning Studio is distributed under the [MIT License](LICENSE.md).
+[MIT License](LICENSE.md)

@@ -84,6 +84,8 @@ test('a five-item lesson imports into the exam and wide answer keys survive sele
   const lesson = renderLesson({topic:'Status',module:'A'}, source);
   const items = extract(lesson).questions;
   assert.equal(items.length, 5);
+  assert.deepEqual(items[0].tags,{difficulty:'Easy',scenario:false});
+  assert.deepEqual(items[1].tags,{difficulty:'Hard',scenario:true});
   assert(items.every(q => !q.extractionErrors.length));
   const questions = items.map((item, i) => ({...item.original,id:'q'+i,domain:'A',source:'A/Status.html',lesson:'Status'}));
   const data = {number:1, examId:'exam-001', settings:settings(5), questions};
@@ -98,4 +100,228 @@ test('a five-item lesson imports into the exam and wide answer keys survive sele
   assert.equal(session.choose(1, 'AA'), true);
   session.finish();
   assert.equal(session.summary().correct, 1);
+});
+
+test('course rotation follows publications and preserves quotas and revision identity',()=>{
+  const bank=standaloneBank(16), s=settings(8);
+  const forms=[[0,1,5,6,8,9,13,14],[2,3,4,7,10,11,12,15]].map(list=>list.map(i=>'Q'+i));
+  s.rotation={forms,answerCounts:[4,2,2,0]};
+  const first=selectQuestions(bank,s,'exam-001');
+  assert.deepEqual(new Set(first.questionIds),new Set(forms[0]));
+  assert.deepEqual(first.typeDistribution.actual,s.rotation.answerCounts);
+  bank.exams.push({id:'exam-001',revision:1},{id:'exam-001',revision:2});
+  assert.deepEqual(selectQuestions(bank,s,'exam-001',first.questionIds).questionIds,first.questionIds);
+  assert.throws(()=>selectQuestions(bank,s,'exam-002'),/quotas/);
+  s.rotation.forms=[[0,1,5,6,8,9,12,15],[2,3,4,7,10,11,13,14]].map(list=>list.map(i=>'Q'+i));
+  s.rotation.answerCounts=[5,1,1,1];
+  assert.deepEqual(new Set(selectQuestions(bank,s,'exam-002').questionIds),new Set(s.rotation.forms[1]));
+  bank.exams.push({id:'exam-002'});
+  assert.deepEqual(new Set(selectQuestions(bank,s,'exam-003').questionIds),new Set(s.rotation.forms[0]));
+  bank.questions[0].review.status='nonconforming';
+  assert.throws(()=>selectQuestions(bank,s,'exam-003'),/Insufficient/);
+});
+
+import { defaults, planSeries, supply } from './series.mjs';
+
+function request(api, settings) {
+  const {token,checklistHash}=api.alignment();
+  return {token,checklistHash,settings};
+}
+function reviewAll(api) {
+  const {questions,checklistHash}=api.pending();
+  api.review({checklistHash,questions:questions.map(q=>({
+    id:q.id,lessonHash:q.lessonHash,status:'conforming',domain:q.module,language:'en-US',
+    content:q.original,reason:'Checked fixture',equivalenceGroup:q.id,
+    checks:{selfContained:true,keyChecked:true,explanationsChecked:true,scopeChecked:true,duplicatesChecked:true}
+  }))});
+}
+
+test('preview, interrupted interview, optimistic writes, simulation and a second chat',async t=>{
+  const f=await fixture(t), c=f.course(), {api}=c;
+  assert.equal(api.preview().inventory.pending,16);
+  assert(!fs.existsSync(path.join(c.root,'inventory.md')));
+  api.sync();
+  assert.equal(api.alignment().pending.length,5);
+  const initial=request(api,{...settings(),policy:{goal:'course',series:2}});
+  const saved=api.align(initial);
+  assert.equal(saved.status,'draft');
+  assert.equal(saved.pending.length,3);
+  assert.throws(()=>api.align(initial),/changed/);
+  const resumed=(await import(pathToFileURL(f.cli))).createWorkflow(c.root);
+  assert.equal(resumed.alignment().token,saved.token);
+  assert.throws(()=>resumed.confirm(request(api)),/Pending decisions/);
+  reviewAll(api);
+  api.align(request(api,{policy:{...defaults,series:2,reuse:'ask',relax:[]}}));
+  const input=request(api);
+  const report=api.simulate(input);
+  assert.equal(report.minCorrect,6);
+  assert.deepEqual(report.summaries.map(s=>s.reused),[0,0]);
+  assert.equal(api.alignment().token,input.token);
+  assert.equal(api.confirm(input).revision,1);
+  assert.equal(api.alignment().pending.length,0);
+  assert.equal(api.alignment().inventory.fresh,16);
+  assert.throws(()=>api.confirm(input),/changed/);
+  const first=api.start('first').id;
+  draft(c,first);
+  const before=api.publish(first);
+  const next=resumed.start('next').id;
+  const ids=resumed.plan(next).questionIds;
+  assert.equal(new Set([...before.questionIds,...ids]).size,16);
+  const html=fs.readFileSync(before.htmlPath,'utf8');
+  assert(!html.includes('"policy"')&&!html.includes('"forms"'));
+  assert(!ids.some(id=>html.includes('"'+id+'"')));
+  const manifest=api.io.readJSON(before.manifestPath);
+  assert.equal(manifest.snapshot.alignment.revision,1);
+  assert.equal(api.alignment().nextInSeries,2);
+  fs.unlinkSync(path.join(c.root,'.work/exams/alignment.json'));
+  assert.equal(api.alignment().legacySource,'manifest');
+  api.migrate(request(api));
+  assert.equal(resumed.plan(next).reused,0);
+});
+
+test('invalid profiles are preserved, overrides are local and checklist changes retain choices',async t=>{
+  const c=(await fixture(t)).course(), {api}=c, id=prepare(c);
+  api.plan(id,request(api,{minutes:65}));
+  assert.equal(api.io.readJSON('.work/exams/'+id+'/state.json').snapshot.settings.minutes,65);
+  assert.equal(api.alignment().settings.minutes,30);
+  api.plan(id);
+  api.confirm(request(api,{minutes:40}));
+  assert.throws(()=>api.render(id),/alignment changed/);
+  fs.appendFileSync(path.join(c.root,'checklist.md'),'\n');
+  api.sync();
+  assert.equal(api.alignment().status,'checklist-changed');
+  assert.equal(api.alignment().settings.minutes,40);
+  assert.throws(()=>api.plan(id),/Checklist changed/);
+  api.confirm(request(api));
+  assert.equal(api.plan(id).stage,'planned');
+  c.write('.work/exams/alignment.json','invalid');
+  assert.throws(()=>api.alignment(),/preserved/);
+  assert.equal(api.io.readText('.work/exams/alignment.json'),'invalid');
+});
+
+test('legacy rotation migrates the unused tail without resetting published history',async t=>{
+  const c=(await fixture(t)).course(), {api}=c, id=prepare(c);
+  draft(c,id);api.publish(id);
+  const bank=parseInventory(api.io.readText('inventory.md'));
+  const forms=[bank.exams[0].questionIds,bank.questions.filter(q=>!q.uses.length).map(q=>q.id)];
+  bank.settings={...settings(),rotation:{forms,answerCounts:[5,1,1,1]}};
+  c.write('inventory.md',inventoryMarkdown(bank));
+  fs.unlinkSync(path.join(c.root,'.work/exams/alignment.json'));
+  assert.equal(api.alignment().legacyForms,2);
+  api.migrate(request(api));
+  const next=api.start('another').id;
+  assert.deepEqual(new Set(api.plan(next).questionIds),new Set(forms[1]));
+  c.write('.work/exams/plan.json','bad cache');
+  assert.equal(api.plan(next).reused,0);
+  assert.equal(api.validate(id).status,'passed');
+  assert.equal(api.alignment().published,1);
+});
+
+test('classifications retain unknown values and require a reason for manual overrides',()=>{
+  const bank=standaloneBank(8);
+  assert.equal(supply(bank).eligibleBy.difficulty.unknown,8);
+  const q=bank.questions[0];
+  const r={...q.review,id:q.id,lessonHash:'h',reason:'Verified',classification:{difficulty:'Hard',scenario:false},
+    checks:{selfContained:true,keyChecked:true,explanationsChecked:true,scopeChecked:true,duplicatesChecked:true}};
+  const input={checklistHash:'hash',questions:[r]};
+  assert.throws(()=>reviewQuestions(bank,input),/classification/);
+  r.classification.reason='Direct recall in fixture';
+  reviewQuestions(bank,input);
+  assert.equal(supply(bank).eligibleBy.scenarios.false,1);
+  assert.equal(supply(bank).eligibleBy.difficulty.Hard,1);
+  assert.throws(()=>planSeries(bank,{...settings(),policy:{...defaults,difficulty:'bank'}}),/Unknown/);
+});
+
+test('joint selection covers lessons, rotates remainders and honors all three mixes',()=>{
+  const b=standaloneBank(24);
+  b.lessons=[];
+  for(const [i,q] of b.questions.entries()){
+    q.lessonId=q.module+(i%3);
+    if(!b.lessons.some(l=>l.id===q.lessonId))b.lessons.push({id:q.lessonId,module:q.module});
+    q.tags={difficulty:['Easy','Medium','Hard'][i%3],scenario:i%2===0};
+  }
+  const s={...settings(8),policy:{...defaults,series:3,lessons:'balanced',answers:'bank',
+    scenarios:{weights:[1,1]},difficulty:'any',relax:[],reuse:'ask'}};
+  const result=planSeries(b,s);
+  assert.equal(new Set(result.forms.flat()).size,24);
+  assert.deepEqual(result.forms,planSeries(b,s).forms);
+  for(const report of result.summaries){
+    assert.deepEqual(Object.values(report.lessons).sort(),[1,1,1,1,2,2]);
+    assert.deepEqual(report.actual.scenarios,[4,4]);
+    assert.deepEqual(report.actual.answers,[5,1,1,1]);
+  }
+  assert.throws(()=>planSeries(b,s,{limit:0}),/Feasibility is unknown/);
+  s.policy.difficulty={counts:[2,3,3]};
+  s.policy.series=1;
+  assert.deepEqual(planSeries(b,s).summaries[0].actual.difficulty,[2,3,3]);
+});
+
+test('eleven modules and five ranged exam domains remain independent',()=>{
+  const b=standaloneBank(80);
+  const s={...settings(40),policy:{...defaults,series:2,answers:'any',lessons:'all',reuse:'ask'},
+    domains:[[20,25],[15,20],[20,25],[15,20],[10,15]].map(([min,max],i)=>({id:'D'+i,label:'Domain '+i,min,max}))};
+  b.lessons=Array.from({length:11},(_,i)=>({id:'L'+i,module:'M'+i}));
+  const targets=domainTargets(s);
+  const domains=targets.flatMap((n,i)=>Array(n*2).fill('D'+i));
+  b.questions.forEach((q,i)=>{q.module='M'+i%11;q.lessonId='L'+i%11;q.review.domain=domains[i];});
+  const result=planSeries(b,s);
+  assert.equal(new Set(result.forms.flat()).size,80);
+  assert(result.summaries.every(report=>Object.keys(report.lessons).length===11));
+});
+
+test('reuse lower bounds respect local supply and ordered flexible rules',()=>{
+  const b=standaloneBank(16);
+  const s={...settings(),policy:{...defaults,answers:{counts:[8,0,0,0]},relax:['answers']}};
+  b.questions.filter(q=>q.module==='A').forEach(q=>q.uses=['old']);
+  b.questions.filter(q=>q.module==='B'&&q.review.content.correct.length===1).forEach(q=>q.uses=['old']);
+  assert.equal(planSeries(b,s).summaries[0].reused,8);
+  s.policy.reuse='fresh';
+  const fresh=planSeries(b,s);
+  assert.equal(fresh.summaries[0].reused,5);
+  assert.deepEqual(fresh.relaxed,['answers']);
+  s.policy.reuse='ask';
+  assert.throws(()=>planSeries(b,s),/No feasible/);
+});
+
+
+test('equivalent variants can cover different lessons but never appear together',()=>{
+  const b=standaloneBank(16);
+  b.lessons=[{id:'L',module:'A'},{id:'rare',module:'A'}];
+  const alternative=b.questions[1];
+  alternative.lessonId='rare';
+  alternative.review.equivalenceGroup=b.questions[0].review.equivalenceGroup;
+  const s={...settings(),policy:{...defaults,answers:'any',lessons:'all',relax:[]}};
+  const ids=planSeries(b,s).forms[0];
+  assert(ids.includes(alternative.id));
+  assert(!ids.includes(b.questions[0].id));
+});
+
+test('a finished series asks only when configured and never counts a revision as a new form',async t=>{
+  const c=(await fixture(t)).course(), {api}=c,id=prepare(c);
+  api.confirm(request(api,{policy:{continuation:'ask'}}));
+  draft(c,id);api.publish(id);
+  api.revise(id,'chat');draft(c,id);const revised=api.publish(id);
+  assert.match(fs.readFileSync(revised.htmlPath,'utf8'),/"revision":2/);
+  const next=api.start('after-series').id;
+  assert.equal(api.alignment().published,1);
+  assert.throws(()=>api.plan(next),/Series finished/);
+  api.confirm(request(api,{policy:{continuation:'replan'}}));
+  assert.equal(api.plan(next).reused,0);
+});
+
+test('cached series resumes the remaining forms and replans if an item is rejected',async t=>{
+  const c=(await fixture(t)).course(), {api}=c,id=prepare(c);
+  api.confirm(request(api,{count:4,policy:{series:3,answers:'any',lessons:'all'}}));
+  const saved=api.io.readJSON('.work/exams/plan.json');
+  draft(c,id);api.publish(id);
+  const next=api.start('after-first').id;
+  const pending=api.pending();
+  assert.deepEqual(new Set(api.plan(next).questionIds),new Set(saved.forms[1]));
+  assert.equal(api.simulate(request(api)).summaries.length,2);
+  const q=pending.questions.find(q=>q.id===saved.forms[1][0]);
+  api.review({checklistHash:pending.checklistHash,questions:[{...q.review,id:q.id,
+    lessonHash:q.lessonHash,status:'nonconforming',reason:'Obsolete example'}]});
+  const replacement=api.plan(next);
+  assert(!replacement.questionIds.includes(q.id));
+  assert.equal(replacement.reused,0);
 });

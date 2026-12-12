@@ -1,6 +1,6 @@
 ---
 name: next-exam
-description: Create or revise one offline HTML exam from a completed course directory. Review and maintain its lesson-question inventory, select questions by exam coverage and usage history, and publish a timed exam with results and explanations. Use for course exams, not individual lessons or incomplete courses.
+description: Align and save course-specific exam preferences, resume an interview, simulate a series or publish one offline mock exam from completed lessons. Reuse the reviewed inventory, coverage policy and publication history on later runs.
 ---
 
 # Next Exam
@@ -15,11 +15,15 @@ This skill requires the sibling `next-lesson` parser, I/O helpers and palette. I
 
 Run `W inspect`. Every lesson must be complete and its HTML present. If any topic is pending/reserved or a file is missing, report the affected topics and stop; no partial exam or inventory generation. An `[X]` records completed authoring, not the student's learning performance.
 
-Run `W start <stable-chat-key>` with the current chat ID, or one stable key retained throughout this chat. Reuse it on every retry. It creates/reconciles an initial inventory if needed and returns the existing exam on resumption, including after publication. Keep the returned exam ID. Use `W status <id>` to resume; never allocate a different exam to escape a failure. For user-requested corrections to a published exam, use `W revise <id> <same-chat-key>`.
+For planning only, run `W preview` after inspection. It reads lesson quizzes in memory. Report provisional counts separately and stop before reserving a chat, writing a profile or publishing unless the user asks to save the alignment. To save preferences without generating an exam, sync, review and follow the interview below without starting an exam.
+
+For generation, run `W sync` before binding so changed lessons can be reconciled. Run `W start <stable-chat-key>` with the current chat ID, or one stable key retained throughout this chat. Reuse it on every retry. It creates/reconciles an initial inventory if needed and returns the existing exam on resumption, including after publication. Keep the returned exam ID. Use `W status <id>` to resume; never allocate a different exam to escape a failure. For user-requested corrections to a published exam, use `W revise <id> <same-chat-key>`.
+
+Read `W alignment` after sync. Use the inventory and workflow status before asking anything. For a new course, begin section 3 with scope and language before reviewing the bank, then finish the interview after review. Reopen an existing published exam only for the requested correction, preserving its settings and order. Corrections skip the interview and the series.
 
 ## 2. Reconcile and review the inventory
 
-Run `W sync` for new work or changed lessons. It creates or updates the course-root `inventory.md`, preserving question identities, original content, review history and exam usage. Read `W pending [lesson-id]` in manageable lesson batches. Read the corresponding lesson teaching content when needed, using the sibling `context.mjs lesson <html-path>` to omit known shared code. Do not execute lesson scripts to extract questions.
+The sync step creates or updates the course-root `inventory.md`, preserving question identities, original content, review history and exam usage. Read `W pending [lesson-id]` in manageable lesson batches. Read the corresponding lesson teaching content when needed, using the sibling `context.mjs lesson <html-path>` to omit known shared code. Do not execute lesson scripts to extract questions.
 
 Account for **every question in every lesson**, including malformed and rejected questions. Supported saved quizzes extract automatically. If a lesson's format is unsupported or extraction is incomplete, inspect its full HTML and use the complete manual extraction contract, then sync. Do not silently omit an unreadable quiz or guess its key.
 
@@ -27,19 +31,30 @@ For each question, review the enunciation, alternatives, exact answer set, expla
 
 Save reviewed versions **only in the inventory** through `W review <json>`. Original lesson HTML is read-only. Every question's sole `Source` is its originating lesson, retained automatically by the script. Assign one primary domain and one semantic equivalence group. Exact duplicates are detected mechanically; identify paraphrases across lessons as well. Equivalent questions share a domain and answer count. Repairs, translations, changed order and new group labels retain prior usage. Nonconforming and pending are distinct from never-used/previously-used.
 
-Finish this stage only when extraction accounts for every lesson and every active question has a conforming/nonconforming review. Recheck changed lessons; unchanged reviewed entries can be reused. A checklist change invalidates saved settings and requires reviewing domain mappings against the new scope.
+Finish this stage only when extraction accounts for every lesson and every active question has a conforming/nonconforming review. Recheck changed lessons; unchanged reviewed entries can be reused. A checklist change pauses the profile. Compare the saved baseline, current scope, weights and version. Revalidate domain mappings and retain unaffected decisions. Missing difficulty or scenario tags mean unknown. Only add a classification after inspecting the item and explaining the override.
 
-## 3. Establish exam settings
+## 3. Align once per course
 
-Read the actual checklist and saved preferences. Use explicit fixed exam quantity/duration when supplied. Ask for **only missing or unresolved values**: question count, time limit in minutes and passing percentage. For intervals, ask for one fixed value. If the passing requirement is only a scaled score, ask for a practice-exam percentage; do not convert it arithmetically. Save clarified choices in the inventory with `W configure <json>` so subsequent exams reuse them, unless the user changes them or the checklist baseline changes.
+Read `W alignment` after sync. It reports inventory supply, current profile, draft, missing decisions and a write token. Follow the user's language and conduct the interview in chat, in short rounds. Offer realistic choices based on actual supply and accept free text. Skip any decision already resolved by the user, the profile or an explicit checklist requirement. Distinguish exam requirements from suggested practice targets.
 
-Map official skill/domain weights to questions; modules and exam domains are not necessarily identical. Preserve explicit percentage ranges. For ranges that cannot fit integer counts, ask for a different question count or an explicit approximation. Without weights, use equal module weights, including modules with few eligible questions, and use module names as the questions' domain IDs. Supplementary lessons may contribute only within the checklist's assessed scope; they do not create a new official domain.
+- **confirmed**. Summarize the saved format and proceed without another questionnaire. If continuation is ask and the series is complete, resolve whether to renew. For a requested change distinguish permanent edits from one-exam exceptions. Use the draft flow for permanent changes. Pass a versioned patch to `W plan <id> <override-json>` for an exception.
+- **migration**. Compare the previous inventory settings or recovered manifest with the checklist. Import documented choices with `W migrate <json>`, passing any known additional policy fields. Preserve compatible pending rotation sets. Disclose any recovery. If the old settings conflict with the current scope, use the draft flow and resolve only the conflicts. Preserve invalid files for diagnosis.
+- **draft**. Resume with the saved answers and the first unresolved decision. Check stale drafts against the current checklist.
+- **new** or **checklist-changed**. Run applicable rounds below. For changes, compare version, scope, weights, format and domain mappings, then keep all unaffected choices. A change with no material conflict needs no new approval.
 
-Use a translated title where needed. For an explicitly requested non-English exam, review question content in that language with the same IDs/history and supply all translated UI labels. Dates and attempt history do not appear in the exam.
+### Adaptive questionnaire
+
+1. **Purpose.** Ask whether to assess the whole course, train for certification or diagnose gaps. Explain the scope and ask about one exam or a series and how many. Use provisional supply until reviews are complete.
+2. **Format.** Set question count, total minutes, passing percentage and language. Show feasible sizes, average pace and minimum correct. Preserve explicit fixed values. Resolve ranges to one value. Never convert scaled scores into percentages. Default to English. Explicit translation requires the same question IDs, translated review content and all UI labels.
+3. **Coverage.** Offer official domains, equal modules or custom weights. Preserve official ranges for certification and distinguish modules from domains. Supplementary lessons add no official domain. Set lesson coverage to unrestricted, all per exam, balanced, or all across the series. Show integer targets and propose rotation when slots are scarce.
+4. **Composition.** Choose answer-count mix, difficulty and scenario share. Offer the bank mix when metadata is complete. For missing data offer classification review, explicit targets from the known subset or no target. Distinguish mandatory goals from preferences.
+5. **Reuse.** Choose whether to preserve composition, minimize reuse first or ask before reuse. Agree on the order of optional relaxations and whether to replan or ask at the end of the series. Show bottlenecks by domain.
+
+After each partial round use `W align <json>` to save structured answers and origins. Do not save chat transcripts. Refresh the token after any inventory or draft change. After question review run `W simulate <json>`. Summarize time, minimum correct, domain targets, actual mix, reuse and deviations. Explain offline HTML, pause, exact-set scoring, results and explanations. Confirm once unless the user already approved those choices, then run `W confirm <json>`. A failed simulation leaves the active profile unchanged. When infeasible, name the limiting constraints and propose specific changes. A search limit leaves feasibility unknown.
 
 ## 4. Select, render and review
 
-Run `W plan <id>`, then `W render <id>`. Allocation is deterministic for the current bank and exam ID. It prioritizes domain targets, unseen equivalence groups, the closest feasible **5/1/1/1 mix of one/two/three/four correct answers**, then less-used and less-recently-used questions. Questions and semantic equivalents cannot repeat within an exam. Reuse across exams is automatic; no authorization question is needed. If a domain lacks eligible supply even including used questions, redistribute as needed and report the deviation. If the total conforming, distinct bank is too small, stop with the deficit instead of shortening the exam or authoring new questions.
+Run `W plan <id>`, then `W render <id>`. The planner consults the profile and usage history, validates or rebuilds the remaining series and selects one exam. Respect mandatory quotas, report authorized relaxations and avoid asking again about authorized reuse. Never repeat equivalents within one exam, invent questions, shorten an exam or silently waive a requirement. Return to alignment only for unresolved conflicts. Replan after any inventory or confirmed profile change.
 
 Inspect the selected questions and the draft. Run `W validate <id>`. Review content, actual distribution/reuse, source links, English/localization and interface/accessibility. The shared HTML uses the lesson palette and contains introduction/instructions, exam, opaque pause, results and filtered review. Confirm the relevant controls in a real browser when available; structural checks alone are not visual evidence. Shared runtime tests can be run from the library with `node --test .agents/skills/next-exam/scripts/*.test.mjs`; they use isolated fixtures. Avoid invoking lesson reservation commands for testing.
 

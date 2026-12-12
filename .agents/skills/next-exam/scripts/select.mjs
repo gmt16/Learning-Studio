@@ -23,6 +23,15 @@ export function validateSettings(s, bank) {
     ensure(s.domains.every(d=>Number.isFinite(d.min) && Number.isFinite(d.max) && d.min>=0 && d.max>=d.min && d.max<=100), 'Specify min/max percentages for every ranged domain.');
     ensure(s.domains.reduce((a,d)=>a+d.min,0)<=100 && s.domains.reduce((a,d)=>a+d.max,0)>=100, 'Domain percentage ranges cannot total 100%.');
   } else ensure(s.domains.every(d=>Number.isFinite(d.weight) && d.weight>=0) && s.domains.some(d=>d.weight>0), 'Each domain needs a nonnegative weight.');
+  if (s.rotation) {
+    const {forms, answerCounts} = s.rotation;
+    ensure(Array.isArray(forms) && forms.length && forms.every(form =>
+      Array.isArray(form) && form.length === s.count && new Set(form).size === s.count && form.every(text)),
+      'Every rotation form must contain the requested number of distinct question IDs.');
+    ensure(Array.isArray(answerCounts) && answerCounts.length === 4 &&
+      answerCounts.every(n => Number.isInteger(n) && n >= 0) &&
+      answerCounts.reduce((a,b) => a+b, 0) === s.count, 'Invalid rotation answer counts.');
+  }
   return s;
 }
 export function domainTargets(s) {
@@ -57,15 +66,22 @@ export function equivalenceSets(bank) {
 // Min-cost flow gives globally feasible domain/type allocation. BigInt costs
 // enforce priorities: domain > unseen > type mix > frequency > recency > tie.
 export function selectQuestions(bank, settings, examId, allowedIds = null) {
-  const s=validateSettings(structuredClone(settings),bank), targets=domainTargets(s), types=apportion(s.count,[5,1,1,1]);
+  const s=validateSettings(structuredClone(settings),bank), targets=domainTargets(s), types=s.rotation?.answerCounts ?? s.answerTargets ?? apportion(s.count,[5,1,1,1]);
+  // A course may supply balanced forms in publication order. Drafts and
+  // revisions do not advance the rotation. Corrections retain their IDs.
+  if (s.rotation && !allowedIds) {
+    const published = new Set(bank.exams.map(e => e.id)).size;
+    allowedIds = s.rotation.forms[published % s.rotation.forms.length];
+  }
   const candidates=[];
+  const publications=[...new Set(bank.exams.map(e=>e.id))];
   for(const members of equivalenceSets(bank)) {
     const eligible=members.filter(q=>q.active && q.review?.status==='conforming' && q.review.language===s.language && (!allowedIds || allowedIds.includes(q.id)));
     if(!eligible.length)continue;
     const domains=new Set(eligible.map(q=>q.review.domain)), counts=new Set(eligible.map(q=>q.review.content.correct.length));
     ensure(domains.size===1 && counts.size===1, 'Equivalent questions must share a primary domain and answer count; review '+members.map(q=>q.id).join(', '));
     const uses=[...new Set(members.flatMap(q=>q.uses??[]))];
-    const last=Math.max(-1,...bank.exams.map((e,i)=>uses.includes(e.id)?i:-1));
+    const last=Math.max(-1,...publications.map((id,i)=>uses.includes(id)?i:-1));
     eligible.sort((a,b)=>sha256(examId+a.id).localeCompare(sha256(examId+b.id)));
     const q=eligible[0]; validateContent(q.review.content);
     const domain=s.domains.findIndex(d=>d.id===q.review.domain);
@@ -91,5 +107,6 @@ export function selectQuestions(bank, settings, examId, allowedIds = null) {
   const reused=chosen.filter(c=>c.uses.length).length, warnings=[];
   actual.forEach((n,i)=>{if(n!==targets[i]) warnings.push(`${s.domains[i].label}: target ${targets[i]}, available allocation ${n}; limited eligible supply.`);});
   if(types.some((n,i)=>n!==actualTypes[i]))warnings.push(`Answer-count mix adjusted from ${types.join('/')} to ${actualTypes.join('/')} to preserve domain coverage and prefer unseen questions.`);
-  return { settings:s, questionIds:chosen.map(c=>c.q.id), questions:chosen.map(c=>({id:c.q.id,source:c.q.source,lesson:c.q.lesson,module:c.q.module,domain:c.q.review.domain,...c.q.review.content})), groupIds:chosen.map(c=>c.groupIds), reused, reuseReason:reused?'Reused questions were needed to fill the exam or preserve domain coverage.':'All questions are new to generated exams.', distribution:s.domains.map((d,i)=>({id:d.id,label:d.label,target:targets[i],actual:actual[i]})), typeDistribution:{target:types,actual:actualTypes}, warnings };
+  if (s.rotation) ensure(!warnings.length, 'Rotation no longer matches domain or answer quotas. Review the course forms.');
+  return { settings:s, questionIds:chosen.map(c=>c.q.id), questions:chosen.map(c=>({id:c.q.id,source:c.q.source,lesson:c.q.lesson,module:c.q.module,domain:c.q.review.domain,...c.q.review.content})), groupIds:chosen.map(c=>c.groupIds), reused, reuseReason:reused?(s.rotation?'Previously used questions occur in the configured course rotation.':'Reused questions were needed to fill the exam or preserve domain coverage.'):'All questions are new to generated exams.', distribution:s.domains.map((d,i)=>({id:d.id,label:d.label,target:targets[i],actual:actual[i]})), typeDistribution:{target:types,actual:actualTypes}, warnings };
 }

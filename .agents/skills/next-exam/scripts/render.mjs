@@ -40,7 +40,10 @@ export function renderExam(data) {
     ensure(JSON.stringify(tokens(value))===JSON.stringify(tokens(labels[key])), 'Preserve UI placeholders in '+key);
   }
   const strings={...labels,...translated};
-  const payload={...data,labels:strings};
+  // Keep planning, provenance and other forms out of the offline exam.
+  const {title,language,count,minutes,passingScore,domains}=data.settings;
+  const payload={examId:data.examId,revision:data.revision,number:data.number,questions:data.questions,
+    settings:{title,language,count,minutes,passingScore,domains},labels:strings};
   const json=JSON.stringify(payload).replace(/</g,'\\u003c').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029');
   const html=`<!DOCTYPE html><html lang="${escapeHTML(data.settings.language)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"><title>${escapeHTML(data.settings.title)} — ${escapeHTML(data.examId)}</title><style>${palette}\n${css}</style></head><body><a class="skip-link" href="#main">${escapeHTML(strings.skipMain)}</a><div id="app"></div><div id="pause-screen" class="pause-screen" role="dialog" aria-modal="true" aria-labelledby="pause-title" hidden><div class="pause-card"><div class="pause-symbol" aria-hidden="true">Ⅱ</div><h1 id="pause-title">${escapeHTML(strings.paused)}</h1><p>${escapeHTML(strings.pauseNote)}</p><button id="resume" class="primary">${escapeHTML(strings.resume)}</button></div></div><dialog id="finish-dialog" aria-labelledby="finish-title"><h2 id="finish-title">${escapeHTML(strings.confirmTitle)}</h2><p id="finish-note"></p><div class="actions"><button id="continue">${escapeHTML(strings.continue)}</button><button id="confirm-finish" class="primary">${escapeHTML(strings.finish)}</button></div></dialog><noscript>${escapeHTML(strings.noScript)}</noscript><script id="exam-data" type="application/json">${json}</script><script>${engine}</script><script>${ui}</script></body></html>\n`;
   validateExamHTML(html);

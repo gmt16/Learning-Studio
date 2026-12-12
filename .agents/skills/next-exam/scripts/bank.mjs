@@ -3,7 +3,7 @@ import { sha256, ensure } from '../../next-lesson/scripts/io.mjs';
 export const text = value => typeof value === 'string' && value.trim().length > 0;
 export const escapeHTML = value => String(value).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 import { checkChoices, optionLetter } from '../../next-lesson/scripts/quiz-contract.mjs';
-import { questionFields, readQuestion } from '../../next-lesson/scripts/quiz-markup.mjs';
+import { attribute, questionFields, readQuestion } from '../../next-lesson/scripts/quiz-markup.mjs';
 export { plain } from '../../next-lesson/scripts/quiz-markup.mjs';
 export const fingerprint = q => sha256(JSON.stringify([q.prompt, q.options].map(v => typeof v === 'string' ? v.trim() : v)));
 export function validateContent(q) {
@@ -15,6 +15,10 @@ export function validateContent(q) {
 }
 
 // Parse the repository's inert quiz markup; never execute lesson scripts.
+export const levels = ['Easy','Medium','Hard'];
+export function classification(q) {
+  return {difficulty:null, scenario:null, ...q.tags, ...q.review?.classification};
+}
 export function extract(html) {
   const fields = questionFields(html);
   const data = html.match(/<script\b[^>]*\bid=["']answer-data["'][^>]*>([\s\S]*?)<\/script>/i);
@@ -30,7 +34,13 @@ export function extract(html) {
     try { validateContent(content); } catch (error) { errors.push(error.message); }
     labels.forEach((label,i) => { if (label[1].match(/\bvalue=["']([^"']+)/i)?.[1] !== optionLetter(i)) errors.push('Nonstandard option IDs require manual extraction.'); });
     if (!Array.isArray(keys) || keys.length !== fields.length) errors.push('Answer-data count mismatch.');
-    return { locator: 'q' + (index+1), original: content, extractionErrors: errors, rawExplanation: key?.explanation ?? '' };
+    const difficulty = attribute(m[1], 'data-difficulty');
+    const scenario = attribute(m[1], 'data-scenario');
+    const tags = {
+      difficulty: levels.includes(difficulty) ? difficulty : null,
+      scenario: ['true','false'].includes(scenario) ? scenario === 'true' : null
+    };
+    return { tags, locator: 'q' + (index+1), original: content, extractionErrors: errors, rawExplanation: key?.explanation ?? '' };
   });
   return { questions, issues };
 }
@@ -72,7 +82,7 @@ export function reconcile(bank, lessons, checklistHash) {
       }
       const changed = q.lessonHash !== lesson.hash || q.fingerprint !== fp || JSON.stringify(q.original) !== JSON.stringify(item.original);
       if (changed && q.review) { q.history.push({ lessonHash: q.lessonHash, original: q.original, review: q.review }); delete q.review; }
-      Object.assign(q, { active:true, lessonId:lesson.id, lesson:lesson.title, source:lesson.path, module:lesson.module, locator:item.locator, lessonHash:lesson.hash, fingerprint:fp, original:item.original, extractionErrors:item.extractionErrors, rawExplanation:item.rawExplanation });
+      Object.assign(q, { active:true, lessonId:lesson.id, lesson:lesson.title, source:lesson.path, module:lesson.module, locator:item.locator, lessonHash:lesson.hash, fingerprint:fp, original:item.original, extractionErrors:item.extractionErrors, rawExplanation:item.rawExplanation, tags:item.tags ?? {difficulty:null,scenario:null} });
       claimed.add(q.id);
     }
   }
@@ -96,8 +106,15 @@ export function reviewQuestions(bank, input) {
       ensure(['selfContained','keyChecked','explanationsChecked','scopeChecked','duplicatesChecked'].every(k=>r.checks?.[k] === true), 'Conforming questions require all five content review checks.');
       ensure(JSON.stringify(r.content) === JSON.stringify(q.original) || text(r.adjustment), 'Explain changes to original content.');
     }
+    if (r.classification) {
+      const {difficulty, scenario} = r.classification;
+      ensure((difficulty === undefined || levels.includes(difficulty)) &&
+        (scenario === undefined || typeof scenario === 'boolean') &&
+        (difficulty !== undefined || scenario !== undefined) && text(r.classification.reason),
+        'Provide valid classification overrides and a reason.');
+    }
     if (q.review) q.history.push({ lessonHash:q.lessonHash, original:q.original, review:q.review });
-    q.review = { status:r.status, reason:r.reason, domain:r.domain, equivalenceGroup:r.equivalenceGroup, language:r.language, content:r.content ?? null, adjustment:r.adjustment ?? '', checks:r.checks ?? {} };
+    q.review = { classification:r.classification, status:r.status, reason:r.reason, domain:r.domain, equivalenceGroup:r.equivalenceGroup, language:r.language, content:r.content ?? null, adjustment:r.adjustment ?? '', checks:r.checks ?? {} };
   }
   // Identity survives regrouping and translations. Previously published equivalent
   // question IDs stay linked even if a later review chooses a new group label.
