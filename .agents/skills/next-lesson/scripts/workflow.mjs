@@ -37,6 +37,16 @@ function active(state, allowComplete = false) {
   return selected;
 }
 
+function revisionSelection(state) {
+  ensure(state.automation?.version === 2, 'Legacy state: inspect records and use adopt before revising.');
+  ensure(state.checklist === canonicalChecklist, 'Unexpected checklist.');
+  const inspected = inspectChecklist(local(state.checklist));
+  const selected = inspected.items.find(item => item.id === state.id);
+  ensure(selected && (selected.reserved || selected.checked), 'Topic is not reserved or complete. Inspect interrupted or reassigned work.');
+  ensure(local(state.html_path) === local(selected.html_path), 'State destination does not match selected lesson.');
+  return { selected, selection_sha256: selectionHash(inspected, state.id) };
+}
+
 function files(state) {
   return { html: state.html_path, basic: state.anki_paths?.basic, cloze: state.anki_paths?.cloze };
 }
@@ -172,10 +182,10 @@ function status(id) {
   return result;
 }
 
-function mutate(id, action, allowComplete = false) {
+function mutate(id, action, allowComplete = false, skipActive = false) {
   return locked(path.join(topicDir(id), '.workflow.lock'), () => {
     const filename = locate(id), state = readJSON(filename);
-    active(state, allowComplete);
+    if (!skipActive) active(state, allowComplete);
     migrateLog(state);
     try { return action(state, filename); }
     catch (error) { log(state, 'Workflow step failed. ' + error.message); throw error; }
@@ -414,15 +424,20 @@ function revise(id, chatId) {
       ensure(prior.id === id && prior.checklist === libraryIO.relative(io.checklist), 'This chat already belongs to another lesson.');
     }
     libraryIO.writeJSON(pointer, { id, checklist: libraryIO.relative(io.checklist), state_path: libraryIO.relative(filename) });
-    const selected = active(state, true);
-    if (selected.checked) reopen(local(state.checklist), state.selection_sha256, id);
+    const { selected, selection_sha256 } = revisionSelection(state);
+    if (selected.checked) reopen(local(state.checklist), selection_sha256, id);
+    state.selection_sha256 = selection_sha256;
+    state.topic = selected.topic;
+    state.module = selected.section;
+    state.metadata = selected.metadata;
     state.reference_format = 2;
     state.quiz_contract = 2;
     invalidate(state, 'Requested revision');
+    state.automation.title = { intended: selected.topic, status: 'pending' };
     state.current_stage = 'revising'; save(filename, state);
     log(state, 'Requested revision. Reserved until revalidated.');
     return { status: 'revising', ...summary(state, filename) };
-  }, true));
+  }, true, true));
 }
 
 return { start, status, adopt, record, renderHTML, writeAnki, validate, recordReview, prepareDelivery, finish, revise };
@@ -440,7 +455,7 @@ const help = {
   'record-review': { usage: 'record-review <topic-id> <review-json>', fields: { sha256: '{html,basic,cloze} from current files', checks: '{technical,html_code,quiz,anki_content}: each {status:passed, report:project-relative evidence path under .work/<id>}', blockers: '[] only after required gaps are resolved', limitations: '[] or actual limitations', omissions: '[] or material omissions', corrections: '[] or verified corrections' }, note: 'Technical: sources/scope/version/quiz keys. HTML/code: structure, palette, SVG, accessibility, responsive CSS, anchors, self-containment. Quiz: document objective, teaching passage, official source/version and reasoning per question. Review the five-item mix, independence, distractors, English, keys, exhibits and all interaction cases. Anki: the card that exercises the central lesson objective (see references/anki.md), accuracy, context, semantic duplicates, budget prioritization and HTML reconciliation. Record only performed checks.' },
   'prepare-delivery': 'prepare-delivery <id>: verify evidence and return exact files, counts and technical limitations.',
   complete: 'complete <id>: verify current files and technical review; mark only this topic X before running next-index.',
-  revise: 'revise <id> <stable-chat-id>: only for a user-requested revision; reopen X as O and invalidate prior evidence.'
+  revise: 'revise <id> <stable-chat-id>: only for a user-requested revision; adopt the current checklist title, reopen X as O, reset title status to pending and invalidate prior evidence.'
 };
 
 // Display only actionable results; full state and evidence remain on disk/API.

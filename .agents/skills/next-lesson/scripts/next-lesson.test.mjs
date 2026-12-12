@@ -141,6 +141,21 @@ test('revision reopens the same lesson and needs current validation before compl
   assert.equal(a.api.start('chat-one').id, '1.1');
 });
 
+test('revision resets title status and adopts a changed checklist title while preserving the lesson path', async t => {
+  const f = await fixture(t), a = f.course('Statistics'); build(a);
+  a.api.record('1.1', a.input('title-before', { kind: 'title', summary: 'Chat title synchronized.', status: 'succeeded' }));
+  review(a); a.api.finish('1.1');
+  const before = a.api.status('1.1').files.html;
+  fs.writeFileSync(a.checklist, fs.readFileSync(a.checklist, 'utf8').replace('1.1 - Explain a concept', '1.1 - Explain the revised concept'));
+  const revised = a.api.revise('1.1', 'chat-one');
+  assert.equal(revised.topic, '1.1 - Explain the revised concept');
+  assert.deepEqual(revised.title, { intended: '1.1 - Explain the revised concept', status: 'pending' });
+  assert.equal(revised.files.html, before);
+  assert(fs.readFileSync(a.checklist, 'utf8').includes('[O] 1.1 - Explain the revised concept'));
+  a.api.record('1.1', a.input('title-after', { kind: 'title', summary: 'Chat title synchronized after revision.', status: 'succeeded' }));
+  assert.equal(a.api.status('1.1').title.status, 'succeeded');
+});
+
 test('parallel chats reserve different topics; retrying a chat does not advance', async t => {
   const f = await fixture(t), a = f.course('Statistics');
   const results = await Promise.all(['parallel-a','parallel-b'].map(chat => exec(process.execPath, [f.cli, a.checklist, 'start', chat])));

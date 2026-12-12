@@ -88,7 +88,8 @@ export function inspectChecklist(input) {
     let html_path = !fs.existsSync(flat) && fs.existsSync(nested) ? nested : flat;
     if (existing) {
       const saved = courseIO(checklist).readJSON(existing).html_path;
-      if (typeof saved === 'string' && path.resolve(path.dirname(checklist), saved) === nested) html_path = nested;
+      const savedPath = typeof saved === 'string' ? path.resolve(path.dirname(checklist), saved) : null;
+      if (savedPath && savedPath.startsWith(path.resolve(path.dirname(checklist)) + path.sep)) html_path = path.relative(path.dirname(checklist), savedPath).split(path.sep).join('/');
     }
     if (destinations.has(flat.toLowerCase())) throw new Error('Colliding lesson filenames.');
     destinations.add(flat.toLowerCase());

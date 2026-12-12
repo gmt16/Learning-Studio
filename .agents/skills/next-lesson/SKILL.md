@@ -11,7 +11,9 @@ Invoke `$next-lesson "<checklist.md>"`. One chat owns one lesson and its revisio
 
 ## 1. Reserve or resume
 
-Run `W start <stable-chat-id>` using the current chat ID or a stable key retained for this chat. On retry use that key and `W status <id>`. The binding returns the original topic even after completion. Stop when all topics are complete or reserved. Preserve live locks. Rename the chat with Codex `set_thread_title` using the full topic, omitting threadId, and record the observed result as a title event. Skill maintenance does not rename chats.
+Run `W start <stable-chat-id>` using the current chat ID or a stable key retained for this chat. On retry use that key and `W status <id>`. The binding returns the original topic even after completion. Stop when all topics are complete or reserved. Preserve live locks.
+
+Synchronize the chat title after `W start` and every resume, using the returned `topic` as the canonical full lesson name. Compare it with the current chat title and call Codex `set_thread_title` only when they differ, omitting `threadId`. Record the observed result as a title event; a failed or unavailable title tool does not block the lesson. For a user-requested update to a published lesson, run `W revise <id> <stable-chat-id>` first; it adopts the current checklist title and resets title status to pending, so repeat this synchronization after the revision. Skill maintenance does not rename chats.
 
 Read `C topic "<checklist.md>" <id>` for audience, prerequisites, scope, version and sources. Read the [checklist contract](references/checklist.md) for ambiguous formats. Inspect existing artifacts before authoring. Save each new HTML directly in its module folder. Keep the lesson's operational log at **`.work/<id>/log.md`** under the course root, alongside its author inputs, state and review evidence. Use the returned `html_path` and `log_path`. Resume previously reserved or published HTMLs at their recorded paths. Retain continuity records; see [cleanup](references/cleanup.md) only for requested cleanup.
 
