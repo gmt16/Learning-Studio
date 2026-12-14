@@ -1,0 +1,4 @@
+interface:
+  display_name: "Next Presentation"
+  short_description: "Turn a completed lesson into a narrated video"
+  default_prompt: "Use $next-presentation to create the next video for my course."

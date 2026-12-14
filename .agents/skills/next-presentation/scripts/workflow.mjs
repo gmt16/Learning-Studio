@@ -1,0 +1,83 @@
+import fs from "node:fs";
+import { start } from "./course.mjs";
+import { adopt, identity } from "./brand.mjs";
+import { prepare, stage } from "./author.mjs";
+import { reconcile } from "./voice.mjs";
+import { root } from "./media.mjs";
+import { ensure } from "../../next-lesson/scripts/io.mjs";
+process.chdir(root);
+const [cmd, course, ...args] = process.argv.slice(2);
+function flag(name) {
+  const i = args.indexOf("--" + name);
+  if (i >= 0) return args.splice(i, 2)[1];
+}
+const checklist = flag("checklist"),
+  chat = flag("chat"),
+  plan = flag("plan"),
+  from = flag("from");
+const retry = args.includes("--retry");
+if (retry) args.splice(args.indexOf("--retry"), 1);
+async function run() {
+  ensure(
+    !retry || ["narrate", "sample-narrate"].includes(cmd),
+    "Unexpected --retry",
+  );
+  ensure(args.length <= 1, "Unexpected arguments");
+  ensure(
+    [
+      "start",
+      "revise",
+      "adopt",
+      "brand",
+      "reconcile",
+      "sample-estimate",
+      "sample-narrate",
+      "sample",
+      "accept-profile",
+      "estimate",
+      "narrate",
+      "compose",
+      "preview",
+      "render",
+      "deliver",
+      "approve",
+    ].includes(cmd),
+    "Unknown command",
+  );
+  const c = start(course, {
+    id: args[0],
+    checklist,
+    chat,
+    revise: cmd === "revise",
+  });
+  if (!c.record || ["start", "revise"].includes(cmd)) return c.summary || c;
+  const lock = c.file("run.lock");
+  const fd = fs.openSync(lock, "wx");
+  try {
+    fs.writeFileSync(fd, String(process.pid));
+    if (cmd === "adopt") return adopt(c, from);
+    if (cmd === "brand") return { previewKey: identity(c).previewKey };
+    if (cmd === "reconcile") return reconcile(c, c.read("resolution.json"));
+    if (cmd.startsWith("sample") || cmd === "accept-profile") {
+      const { profileSample } = await import("./trial.mjs");
+      return await profileSample(c, cmd, plan, retry);
+    }
+    const a = await prepare(c, cmd, plan, retry);
+    if (["estimate", "narrate"].includes(cmd)) return a.summary || a;
+    delete process.env.ELEVENLABS_API_KEY;
+    const { produce } = await import("./production.mjs");
+    return await produce(c, a, cmd, plan);
+  } catch (e) {
+    stage(c, "blocked", { resume: cmd, error: e.message.slice(0, 300) });
+    throw e;
+  } finally {
+    fs.closeSync(fd);
+    fs.unlinkSync(lock);
+  }
+}
+try {
+  console.log(JSON.stringify(await run()));
+} catch (e) {
+  console.error(e.message);
+  process.exitCode = 1;
+}

@@ -1,0 +1,70 @@
+import { ensure } from "../../next-lesson/scripts/io.mjs";
+import {
+  metadata,
+  validate,
+  script,
+  storyboard,
+  objectives,
+} from "../schemas/v1.mjs";
+import { assertCurrent } from "./course.mjs";
+import { identity } from "./brand.mjs";
+import { hash } from "./media.mjs";
+import { inventory, client } from "./voice.mjs";
+export function authored(c) {
+  assertCurrent(c);
+  const board = storyboard.parse(c.read("storyboard.json"));
+  const brand = identity(c, new Set(board.scenes.map((s) => s.asset)));
+  const input = {
+    source: c.source,
+    catalog: brand.catalog,
+    script: script.parse(c.read("script.json")),
+    storyboard: board,
+    objectives: objectives.parse(c.read("objectives.json")),
+    meta: metadata.parse(c.read("metadata.json")),
+  };
+  validate(input);
+  for (const s of input.storyboard.scenes) {
+    ensure(
+      s.layout !== "art" ||
+        brand.catalog.items.some(
+          (item) => item.id === s.asset && item.file.endsWith(".js"),
+        ),
+      "Missing art",
+    );
+    ensure(s.layout !== "flow" || s.lines.length <= 4, "Split flow diagram");
+  }
+  return { ...input, brand, fingerprint: hash([input, brand.previewKey]) };
+}
+export function stage(c, stage, details = {}) {
+  Object.assign(c.record, { stage, error: null, resume: null, ...details });
+  c.write("state.json", c.record);
+  c.log(stage);
+}
+export async function prepare(c, command, expected, retry = false) {
+  const a = authored(c);
+  const inv = inventory(c, a.brand.config.voice, a.script.blocks);
+  if (command === "estimate") {
+    if (c.record.stage !== "delivered" || inv.summary.calls)
+      stage(c, "authored", { inputs: a.fingerprint });
+    return inv.summary;
+  }
+  if (command === "narrate" && inv.summary.calls) {
+    ensure(
+      a.brand.config.approvedPreview === a.brand.previewKey,
+      "Approve profile sample first",
+    );
+    ensure(
+      c.record.inputs === a.fingerprint,
+      "Check authoring changes and estimate",
+    );
+    await inv.produce(client(a.brand.config.voice), expected, retry);
+    stage(c, "narrated", {
+      cost:
+        inv.summary.spent +
+        inv.missing.reduce((sum, r) => sum + inv.ledger.entries[r.key].cost, 0),
+    });
+    return { issued: inv.summary.calls, credits: c.record.cost };
+  }
+  ensure(!inv.summary.calls, "Missing narration. Run estimate.");
+  return { ...a, resolved: inv.resolved, summary: inv.summary };
+}

@@ -1,0 +1,163 @@
+import fs from "node:fs";
+import path from "node:path";
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { randomUUID } from "node:crypto";
+import { libraryIO as lib, sha256 } from "../../next-lesson/scripts/io.mjs";
+import { start, valid } from "../scripts/course.mjs";
+import { identity } from "../scripts/brand.mjs";
+import { authored } from "../scripts/author.mjs";
+import { produce } from "../scripts/production.mjs";
+import { compose } from "../scripts/timeline.mjs";
+import { media, root } from "../scripts/media.mjs";
+import { checklist, html, config } from "./fixture.mjs";
+
+process.chdir(root);
+delete process.env.ELEVENLABS_API_KEY;
+test("offline synthetic cut, simulated end screen, promotion and URL-only revision", async (t) => {
+  const folder = fs.mkdtempSync(path.join(lib.root, "synthetic-video-"));
+  const chat = randomUUID();
+  t.after(() => {
+    fs.rmSync(folder, { recursive: true, force: true });
+    fs.rmSync(
+      lib.local(".work/next-presentation-bindings/" + sha256(chat) + ".json"),
+      { force: true },
+    );
+  });
+  lib.writeText(path.join(folder, "checklist.md"), checklist);
+  lib.writeText(path.join(folder, "First/intro - First steps.html"), html);
+  const c = start(folder, { chat });
+  lib.writeJSON(c.p("brand/identity.json"), config);
+  lib.writeJSON(c.p("assets/catalog.json"), { version: 1, items: [] });
+  lib.writeJSON(c.p("brand/identity.json"), {
+    ...config,
+    approvedPreview: identity(c).previewKey,
+  });
+  const kinds = [
+    "hook",
+    "title",
+    "objectives",
+    "context",
+    "explain",
+    "practice",
+    "answer",
+    "review",
+    "end",
+  ];
+  const blocks = kinds.map((id) => ({
+    id,
+    intent: "Count",
+    display: "Count",
+    spoken: "Count",
+    pronunciation: {},
+    goals: ["count"],
+    pause: id === "practice" ? 3 : 0,
+    evidence: ["document"],
+  }));
+  const scenes = kinds.map((id, i) => ({
+    id,
+    block: id,
+    kind: id,
+    title: "Count circles",
+    lines: ["One", "Two"],
+    simulation: id === "practice",
+    layout: id === "end" ? "end" : "steps",
+    events: [],
+    chapter: { hook: "Start", practice: "Practice", review: "Review" }[id],
+  }));
+  c.write("objectives.json", {
+    version: 1,
+    items: [
+      {
+        id: "count",
+        goal: "Count circles",
+        passages: ["document"],
+        explain: ["explain"],
+        visual: ["explain"],
+        practice: ["practice"],
+        review: ["review"],
+      },
+    ],
+  });
+  c.write("script.json", { version: 1, sourceHash: c.source.hash, blocks });
+  c.write("storyboard.json", {
+    version: 1,
+    scenes,
+    safe: {
+      left: [130, 305, 742, 418],
+      right: [1048, 305, 742, 418],
+      caption: [96, 880, 1728, 115],
+    },
+  });
+  c.write("metadata.json", {
+    version: 1,
+    titles: ["Count circles", "Count"],
+    description: "Test",
+    keywords: ["circles"],
+    playlist: "Shape",
+    comment: "How many?",
+    thumbnail: ["Count"],
+  });
+  let a = authored(c);
+  a.resolved = {};
+  a.summary = { spent: 0 };
+  for (const id of kinds) {
+    const duration =
+      id === "review" ? 10 : ["practice", "answer"].includes(id) ? 5 : 2;
+    const track = media(
+      "-f",
+      "lavfi",
+      "-i",
+      "sine=frequency=400:r=48000:d=" + duration,
+      "-f",
+      "s16le",
+      "-",
+    ).stdout;
+    a.resolved[id] = {
+      track,
+      duration,
+      words: [{ word: "Count", start: 0.05, end: duration - 0.1 }],
+    };
+  }
+  const { data } = compose(a);
+  assert.equal(data.duration - data.endStart, 15);
+  assert.equal(data.scenes.at(-1).start, data.endStart);
+  assert.ok(data.duration > 25);
+  await produce(c, a, "preview");
+  await produce(c, a, "render");
+  const first = await produce(c, a, "deliver");
+  assert.equal(first.status, "review_sample");
+  const review = c.file("content-review.md");
+  c.io.writeText(review, first.renderKey);
+  assert.equal((await produce(c, a, "deliver")).status, "review_sample");
+  c.io.writeText(review, "Synthetic test " + first.reviewKey);
+  await produce(c, a, "deliver");
+  const before = c.record.delivery;
+  c.write("metadata.json", { ...a.meta, thumbnail: ["Count again"] });
+  a = { ...a, ...authored(c) };
+  const cover = await produce(c, a, "deliver");
+  assert.equal(cover.status, "review_sample");
+  assert.equal(cover.renderKey, first.renderKey);
+  assert.notEqual(cover.thumbnailHash, first.thumbnailHash);
+  assert.notEqual(cover.reviewKey, first.reviewKey);
+  assert.ok(valid(c, before));
+  c.io.writeText(review, "Synthetic test " + cover.reviewKey);
+  await produce(c, a, "deliver");
+  const old = c.record.delivery.hashes;
+  assert.equal(old["thumbnail.png"], cover.thumbnailHash);
+  assert.doesNotMatch(
+    c.io
+      .readText(path.join(c.record.delivery.path, "youtube.md"))
+      .split("## Creator notes")[0],
+    /LESSON_URL/,
+  );
+  assert.equal(c.record.human, "pending");
+  assert.ok(valid(c, c.record.delivery));
+  c.io.writeJSON(c.p("urls.json"), { finish: "https://youtu.be/example" });
+  await produce(c, a, "deliver");
+  assert.deepEqual(
+    Object.keys(old).filter((k) => old[k] !== c.record.delivery.hashes[k]),
+    ["youtube.md"],
+  );
+  assert.equal((await produce(c, a, "deliver")).reused, true);
+});

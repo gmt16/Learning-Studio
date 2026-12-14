@@ -12,6 +12,7 @@ Turn a syllabus or exam guide into an offline course with HTML lessons, quizzes,
 | --- | --- |
 | `$next-checklist <PDF, URL or outline>` | Once at the start of a course. |
 | `$next-lesson "My Course/checklist.md"` | Once per lesson. |
+| `$next-presentation "My Course"` | Optional, once per narrated video from a completed lesson. |
 | `$next-exam "My Course"` | After all lessons are complete. |
 | `$next-index "My Course"` | Only if you need a manual refresh. |
 
@@ -27,10 +28,15 @@ Start a new chat for each lesson or exam. Return to the original chat for correc
 
 **`next-index`** updates the course dashboard automatically after each lesson or exam. Open `index.html` offline to study, track progress and review scores.
 
-## Keep your work safe
+## Make a local video lesson
 
-- Back up the entire course folder, including `.work/`. Git ignores course data.
-- Use only trusted custom HTML. Scripts can run even when you are offline.
+Follow the [setup guide](.agents/skills/next-presentation/references/operations.md) once. Narration uses paid ElevenLabs credits. You can review the estimate before generation.
+
+In a new Codex chat, run `$next-presentation "My Course"` for the next completed lesson or add a lesson ID, as in `$next-presentation "My Course" 01.02`.
+
+The skill saves the video, thumbnail, captions, transcript, description and references in `Presentations/`.
+
+---
 
 Report bugs or suggest corrections through GitHub Issues. For content corrections, include a source.
 

@@ -7,3 +7,6 @@
 
 # Local working data at any depth.
 .work/
+node_modules/
+.pnpm-store/
+.env*
