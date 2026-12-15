@@ -1,43 +1,31 @@
 # Learning Studio
 
-Turn a syllabus or exam guide into an offline course with HTML lessons, quizzes, Anki flashcards and timed practice exams.
+**TL;DR** Five Codex skills turn a syllabus or exam guide into an offline course with HTML lessons, quizzes, Anki flashcards, timed practice exams and optional narrated videos.
 
 ## Get started
 
-1. Install Node.js 24.
-2. Clone this repository and open its root folder in Codex.
-3. Run the prompts below in Codex. Replace `My Course` with your course folder name.
+1. Install Node.js 24 and run `git clone https://github.com/gmt16/Learning-Studio.git`.
+2. Open `Learning-Studio` in Codex and attach your syllabus PDF.
+3. Send `$next-checklist Use the attached PDF to create "My Course"`.
+4. Send `$next-lesson "My Course/checklist.md"` in a new chat for each lesson.
+5. After the first lesson, open `My Course/index.html` in your browser to study offline.
 
-| Prompt | When to use it |
+The dashboard saves progress and exam scores in your browser. Export progress before moving the course or switching browsers. Git ignores generated courses.
+
+## Skills
+
+Use a **new chat for each lesson, exam or video**. Resume or request corrections in the original chat. Content defaults to US English.
+
+| Codex prompt | What it does |
 | --- | --- |
-| `$next-checklist <PDF, URL or outline>` | Once at the start of a course. |
-| `$next-lesson "My Course/checklist.md"` | Once per lesson. |
-| `$next-presentation "My Course"` | Optional, once per narrated video from a completed lesson. |
-| `$next-exam "My Course"` | After all lessons are complete. |
-| `$next-index "My Course"` | Only if you need a manual refresh. |
+| `$next-checklist <source> "My Course"` | Turns a PDF, URL or pasted outline into `checklist.md`, ordering lessons by prerequisite. |
+| `$next-lesson "My Course/checklist.md"` | Researches the next topic, writes the lesson and five-question quiz, updates the glossary and exports Anki cards. |
+| `$next-index "My Course"` | Updates the dashboard automatically after each lesson or exam. Run manually to rebuild it. |
+| `$next-exam "My Course"` | Once all lessons are ready, builds one timed exam from their quizzes. Remembers coverage and question reuse preferences. |
+| `$next-presentation "My Course"` | Saves a narrated, captioned video of the next completed lesson in `Presentations/`. Append a lesson ID like `01.02` to pick one. |
 
-Start a new chat for each lesson or exam. Return to the original chat for corrections.
-
-## How the skills work
-
-**`next-checklist`** breaks your syllabus or exam guide into lessons and puts prerequisites first. It saves the outline and learning goals in `checklist.md`.
-
-**`next-lesson`** finds the first unfinished topic, researches it and creates an HTML lesson with a glossary, a quiz and Anki flashcards. It then marks the topic complete.
-
-**`next-exam`** asks about format, coverage and question reuse on the first run. It builds timed exams from lesson quizzes using your saved preferences and question history. After submission, you can review explanations for each answer.
-
-**`next-index`** updates the course dashboard automatically after each lesson or exam. Open `index.html` offline to study, track progress and review scores.
-
-## Make a local video lesson
-
-Follow the [setup guide](.agents/skills/next-presentation/references/operations.md) once. Narration uses paid ElevenLabs credits. You can review the estimate before generation.
-
-In a new Codex chat, run `$next-presentation "My Course"` for the next completed lesson or add a lesson ID, as in `$next-presentation "My Course" 01.02`.
-
-The skill saves the video, thumbnail, captions, transcript, description and references in `Presentations/`.
+**Videos require [one-time setup](.agents/skills/next-presentation/references/operations.md) and paid ElevenLabs credits.** Review the estimate before generating narration.
 
 ---
 
-Report bugs or suggest corrections through GitHub Issues. For content corrections, include a source.
-
-[MIT License](LICENSE.md)
+[Report a bug or suggest a correction](https://github.com/gmt16/Learning-Studio/issues) · [MIT License](LICENSE.md)
