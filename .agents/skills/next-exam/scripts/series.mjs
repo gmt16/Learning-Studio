@@ -233,7 +233,7 @@ export function planSeries(bank,settings,{length,seed,previousIds=[],pinned,auth
   ensure(!missing.length,'Domain shortage: '+JSON.stringify(missing));
   ensure(rows.every(r=>s.domains.some(d=>d.id===r.domain)),'Review domain mappings before planning.');
   const targets=composition(s,rows);
-  const limits={nodes:limit,deadline:Date.now()+8000};
+    const limits={nodes:limit,deadline:Date.now()+8000};
   const minReuse=Math.max(0,s.count*length-rows.filter(r=>!r.uses).length,
     available.reduce((sum,d)=>sum+d.minimumReuse,0));
   const relaxable=p.reuse==='ask'?[]:p.relax.filter(k=>k==='lessons'?p.lessons!=='none':targets[k]);
