@@ -60,7 +60,7 @@ function PageTurn({
   palette: Record<string, string>;
 }) {
   // Uncover a stationary page from the right, then hold the heading still.
-  const u = Math.min(1, progress / 0.34);
+  const u = Math.min(1, progress);
   const x = 2140 - 2500 * u * u * (3 - 2 * u);
   const title = Array.from(turn.title);
   const sheet = "M-96 -118 H34 L96 -56 V118 H-96 Z";
@@ -240,7 +240,9 @@ function Lesson({ data }: { data: Data }) {
       {scene?.turn && t >= scene.turn.start && t < scene.end && (
         <PageTurn
           turn={scene.turn}
-          progress={(t - scene.turn.start) / (scene.end - scene.turn.start)}
+          progress={
+            (t - scene.turn.start) / (scene.turn.titleStart - scene.turn.start)
+          }
           palette={p}
         />
       )}

@@ -90,6 +90,16 @@ export function chapters(scenes, duration) {
   );
   return result;
 }
+function titleFrames(title) {
+  // Allow a glance at the new page, then about three words per second.
+  // Long technical terms can need more time than the word count suggests.
+  const words = title.trim().split(/\s+/u).length;
+  const reading = Math.max(
+    10 * words,
+    Math.ceil(Array.from(title).length * 1.5),
+  );
+  return Math.min(78, Math.max(36, 12 + reading));
+}
 export function compose(a) {
   const { brand, source, script, storyboard, resolved } = a;
   const scenes = [],
@@ -150,13 +160,18 @@ export function compose(a) {
     }
     let turn;
     if (turning) {
+      const start = samples / 48000;
+      parts.push(turnSound);
+      samples += turnSound.length / 2;
       turn = {
-        start: samples / 48000,
+        start,
+        titleStart: samples / 48000,
         title: next.chapter,
         number: chapter + 1,
       };
-      parts.push(turnSound);
-      samples += turnSound.length / 2;
+      const hold = titleFrames(turn.title) * 1600;
+      parts.push(Buffer.alloc(hold * 2));
+      samples += hold;
       silences.at(-1)[1] = samples / 48000;
     }
     const file = brand.catalog.items.find((x) => x.id === s.asset)?.file;
@@ -234,11 +249,13 @@ export function keys(data) {
     const ev = s.events.findLast((e) => e.time <= t);
     const active = g?.find((w) => t >= w.start && t < w.end);
     const holdEnd = s.turn?.start ?? s.end;
-    const motion =
-      t >= holdEnd || s.layout === "art" || (ev && t - ev.time < 0.34);
+    const turning = s.turn && t >= holdEnd;
+    const motion = turning
+      ? t < s.turn.titleStart
+      : s.layout === "art" || (ev && t - ev.time < 0.34);
     const state = JSON.stringify([
       s.id,
-      motion ? i : ev?.time,
+      motion ? i : turning ? "title" : ev?.time,
       g && t < g.at(-1).end + 0.12 ? g[0].start : null,
       active?.start,
       t >= s.speechEnd && t < holdEnd && holdEnd - s.speechEnd >= 3

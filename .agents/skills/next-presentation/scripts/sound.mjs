@@ -66,9 +66,9 @@ export function cleanBeeps(track, enabled = true) {
 }
 
 // Deterministic filtered noise with a soft flick and a longer paper sweep.
-// Keep the rest of the title hold silent. No pitch, music file or API call.
+// Only the page movement. The timeline adds the quiet reading time.
 export function pageTurn(silent) {
-  const audio = Buffer.alloc(33 * 1600 * 2); // 1.1 s at 30 fps
+  const audio = Buffer.alloc(12 * 1600 * 2); // 0.4 s at 30 fps
   if (silent) return audio;
   let seed = 47,
     fast = 0,

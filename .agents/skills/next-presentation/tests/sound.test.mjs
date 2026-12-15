@@ -77,7 +77,7 @@ test("turns play only between chapters, after captions and thinking time, on the
   assert.equal(review.turn, undefined);
   assert.equal(end.turn, undefined);
   assert.ok(Math.abs(question.turn.start - question.speechEnd - 4) < 1e-6);
-  assert.ok(Math.abs(question.end - question.turn.start - 1.1) < 1e-6);
+  assert.ok(Math.abs(question.end - question.turn.titleStart - 1.2) < 1e-6);
   assert.equal(data.chapters[2].time, Math.floor(question.turn.start));
   assert.equal(data.groups[3][0].start, review.start + 0.1);
   assert.equal(review.events[0].time, review.start + 0.1);
@@ -85,18 +85,46 @@ test("turns play only between chapters, after captions and thinking time, on the
   const frames = keys(data).filter(
     (i) => i / 30 >= detail.turn.start && i / 30 < detail.end,
   );
-  assert.equal(frames.length, 33);
+  assert.equal(frames.length, 13); // 12 moving frames and one still
   const sound = track.subarray(
     Math.round(detail.turn.start * hz) * 2,
     Math.round(detail.end * hz) * 2,
   );
   assert.ok(sound.some((x) => x));
-  assert.ok(sound.subarray(hz).every((x) => !x));
+  assert.ok(sound.subarray(12 * 1600 * 2).every((x) => !x));
   assert.deepEqual(track, compose(a).track);
   const silent = compose(lesson("silent"));
   assert.equal(silent.srt, srt);
   assert.ok(silent.track.every((x) => !x));
   const off = compose(lesson("off"));
   assert.ok(!off.data.scenes.some((s) => s.turn));
-  assert.equal(data.frames - off.data.frames, 66);
+  assert.equal(data.frames - off.data.frames, 96);
+});
+test("reading time scales with the heading while the page sweep stays fixed", () => {
+  for (const [title, frames] of [
+    ["Review", 36],
+    ["Read the workload request", 52],
+    ["Kubernetes troubleshooting", 51],
+    ["From a missing Pod to a worker", 78],
+    ["A very long title with many more words than usual", 78],
+  ]) {
+    const a = lesson();
+    a.storyboard.scenes[2].chapter = title;
+    const { data, track } = compose(a);
+    const [, detail, next] = data.scenes;
+    const { start, titleStart } = detail.turn;
+    assert.equal(Math.round((titleStart - start) * hz), 12 * 1600);
+    assert.equal(Math.round((next.start - titleStart) * hz), frames * 1600);
+    const hold = track.subarray(
+      Math.round(titleStart * hz) * 2,
+      Math.round(next.start * hz) * 2,
+    );
+    assert.ok(hold.every((x) => !x));
+    assert.deepEqual(
+      keys(data).filter((i) => i / 30 >= titleStart && i / 30 < next.start),
+      [Math.ceil(titleStart * 30)],
+    );
+    assert.equal(data.groups[2][0].start, next.start + 0.1);
+    assert.equal(next.events[0].time, next.start + 0.1);
+  }
 });
