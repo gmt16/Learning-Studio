@@ -256,12 +256,15 @@ export function valid(c, delivery) {
     return false;
   }
 }
+export function bindingPath(chat) {
+  ensure(chat, "Provide a stable chat key");
+  return ".work/next-presentation-bindings/" + sha256(chat) + ".json";
+}
 export function start(
   input,
   { id, checklist, chat = process.env.CODEX_THREAD_ID, revise = false } = {},
 ) {
-  ensure(chat, "Provide a stable chat key");
-  const binding = ".work/next-presentation-bindings/" + sha256(chat) + ".json";
+  const binding = bindingPath(chat);
   return lib.locked(binding + ".lock", () => {
     const c = open(input, checklist),
       { io, p, maybe, list, explicit } = c;

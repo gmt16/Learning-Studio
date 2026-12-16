@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { randomUUID } from "node:crypto";
 import { libraryIO as lib, sha256 } from "../../next-lesson/scripts/io.mjs";
 import { start, valid } from "../scripts/course.mjs";
+import { cleanup } from "../scripts/cleanup.mjs";
 import { identity } from "../scripts/brand.mjs";
 import { authored } from "../scripts/author.mjs";
 import { produce } from "../scripts/production.mjs";
@@ -159,5 +160,13 @@ test("offline synthetic cut, simulated end screen, promotion and URL-only revisi
     Object.keys(old).filter((k) => old[k] !== c.record.delivery.hashes[k]),
     ["youtube.md"],
   );
-  assert.equal((await produce(c, a, "deliver")).reused, true);
+  const delivered = await produce(c, a, "deliver");
+  assert.equal(delivered.reused, true);
+  const preview = cleanup(folder, { chat, dryRun: true });
+  assert.ok(preview.files > 1);
+  assert.equal(cleanup(folder, { chat, dryRun: false }).files, preview.files);
+  assert.ok(valid(c, c.record.delivery));
+  const approved = await produce(c, a, "approve", delivered.digest);
+  assert.equal(approved.human, "approved");
+  assert.equal(approved.reused, true);
 });

@@ -15,6 +15,7 @@ import {
   valid,
 } from "../scripts/course.mjs";
 import { identity, adopt } from "../scripts/brand.mjs";
+import { cleanup } from "../scripts/cleanup.mjs";
 import { align, inventory, requests, reconcile } from "../scripts/voice.mjs";
 import { anchorIndices, timedEvents } from "../scripts/anchors.mjs";
 import { navigation, promote, recoverPromotion } from "../scripts/delivery.mjs";
@@ -214,6 +215,107 @@ test("navigation covers one, first, last, both and pending URL", () => {
   assert.match(links[1].block, /NEXT_LESSON_URL/);
   assert.throws(() => navigation({ previous: a }, { x: "file:///test" }));
 });
+function deliveredFixture(t) {
+  const a = fixture(t);
+  const chat = a.chat();
+  const c = start(a.folder, { chat });
+  const candidate = c.file("candidate");
+  for (const f of files) lib.writeText(path.join(candidate, f), f);
+  promote(c, candidate, {
+    path: "Presentations/" + c.source.topic,
+    hashes: Object.fromEntries(files.map((f) => [f, sha256(f)])),
+  });
+  return { ...a, c, chat };
+}
+
+test("manual cleanup previews and removes only this lesson's render intermediates", (t) => {
+  const { c, folder, chat } = deliveredFixture(t);
+  const cache = "scenes/0123456789abcdef/";
+  const remove = [
+    c.file(cache + "0.jpg"),
+    c.file(cache + "mix.pcm"),
+    c.file("scenes/ffffffffffffffff/1234.jpg"),
+  ];
+  const keep = [
+    c.file(cache + "master.mp4"),
+    c.file(cache + "render.json"),
+    c.file(cache + "cover.jpg"),
+    c.file(cache + "nested/0.jpg"),
+    c.file("scenes/frame-index.json"),
+    c.file("scenes/custom/1.jpg"),
+    c.file("audio/ledger.json"),
+    c.file("previews/0.jpg"),
+    c.p("lessons/finish/" + cache + "0.jpg"),
+  ];
+  for (const f of [...keep, ...remove]) lib.writeText(f, "abc");
+  const state = c.read("state.json");
+  const cli = (...flags) =>
+    childProcess.spawnSync(
+      process.execPath,
+      [
+        path.join(root, "scripts/workflow.mjs"),
+        "cleanup",
+        folder,
+        "intro",
+        "--chat",
+        chat,
+        ...flags,
+      ],
+      { encoding: "utf8", windowsHide: true },
+    );
+  assert.notEqual(cli("--module", "01").status, 0);
+  const preview = cli("--dry-run");
+  assert.equal(preview.status, 0, preview.stderr);
+  assert.deepEqual(JSON.parse(preview.stdout), {
+    status: "dry_run",
+    id: "intro",
+    files: 3,
+    reclaimableBytes: 9,
+  });
+  assert.ok(remove.every((f) => fs.existsSync(f)));
+  const result = cli();
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), {
+    status: "cleaned",
+    id: "intro",
+    files: 3,
+    removedBytes: 9,
+  });
+  assert.ok(remove.every((f) => !fs.existsSync(f)));
+  assert.ok(keep.every((f) => lib.readText(f) === "abc"));
+  assert.ok(valid(c, c.record.delivery));
+  assert.deepEqual(c.read("state.json"), state);
+  assert.equal(cleanup(folder, { chat, dryRun: false }).files, 0);
+});
+
+test("cleanup refuses unrelated chats, active work and broken packages without changing state", (t) => {
+  const { c, folder, chat, last } = deliveredFixture(t);
+  const frame = c.file("scenes/0123456789abcdef/0.jpg");
+  lib.writeText(frame, "frame");
+  const run = () => cleanup(folder, { chat, dryRun: false });
+  const other = randomUUID();
+  assert.throws(() => cleanup(folder, { chat: other }), /original/);
+  assert.ok(!fs.existsSync(c.p("lessons/finish")));
+  assert.throws(() => cleanup(last, { chat }), /agree/);
+  assert.throws(() => cleanup(folder, { chat, id: "finish" }), /agree/);
+  for (const name of ["run.lock", "promotion.json"]) {
+    c.write(name, {});
+    assert.throws(run, /active|completed delivery/);
+    fs.unlinkSync(c.file(name));
+  }
+  c.write("state.json", { ...c.record, stage: "validated" });
+  assert.throws(run, /completed delivery/);
+  c.write("state.json", c.record);
+  lib.writeText(
+    path.join(folder, c.record.delivery.path, "references.md"),
+    "changed",
+  );
+  assert.throws(run, /six delivered files/);
+  assert.equal(lib.readText(frame), "frame");
+  assert.deepEqual(c.read("state.json"), c.record);
+  assert.ok(!fs.existsSync(c.file("run.lock")));
+});
+
 test("promotion rolls back invalid candidate, retains exact hashes and pending review", (t) => {
   const a = fixture(t),
     c = start(a.folder, { chat: a.chat() });

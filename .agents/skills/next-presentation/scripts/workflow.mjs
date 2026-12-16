@@ -1,4 +1,6 @@
 import fs from "node:fs";
+import { parseArgs } from "node:util";
+import { cleanup } from "./cleanup.mjs";
 import { start } from "./course.mjs";
 import { adopt, identity } from "./brand.mjs";
 import { prepare, stage } from "./author.mjs";
@@ -11,13 +13,31 @@ function flag(name) {
   const i = args.indexOf("--" + name);
   if (i >= 0) return args.splice(i, 2)[1];
 }
-const checklist = flag("checklist"),
-  chat = flag("chat"),
-  plan = flag("plan"),
-  from = flag("from");
-const retry = args.includes("--retry");
-if (retry) args.splice(args.indexOf("--retry"), 1);
 async function run() {
+  if (cmd === "cleanup") {
+    const { values, positionals } = parseArgs({
+      args,
+      allowPositionals: true,
+      options: {
+        checklist: { type: "string" },
+        chat: { type: "string" },
+        "dry-run": { type: "boolean" },
+      },
+    });
+    ensure(course && positionals.length <= 1, "Specify one course and lesson");
+    return cleanup(course, {
+      id: positionals[0],
+      checklist: values.checklist,
+      chat: values.chat,
+      dryRun: values["dry-run"] ?? false,
+    });
+  }
+  const checklist = flag("checklist"),
+    chat = flag("chat"),
+    plan = flag("plan"),
+    from = flag("from");
+  const retry = args.includes("--retry");
+  if (retry) args.splice(args.indexOf("--retry"), 1);
   ensure(
     !retry || ["narrate", "sample-narrate"].includes(cmd),
     "Unexpected --retry",
@@ -66,7 +86,11 @@ async function run() {
     if (["estimate", "narrate"].includes(cmd)) return a.summary || a;
     delete process.env.ELEVENLABS_API_KEY;
     const { produce } = await import("./production.mjs");
-    return await produce(c, a, cmd, plan);
+    const result = await produce(c, a, cmd, plan);
+    if (cmd === "deliver" && result.status === "delivered")
+      result.cleanup =
+        "After reporting the delivery, offer cleanup. Preview with cleanup --dry-run and wait for explicit consent.";
+    return result;
   } catch (e) {
     stage(c, "blocked", { resume: cmd, error: e.message.slice(0, 300) });
     throw e;

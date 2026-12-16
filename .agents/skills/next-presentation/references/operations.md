@@ -14,6 +14,18 @@ Use ELEVENLABS_API_KEY only for the private voice process. If Windows did not in
 4. Run compose and preview. Inspect representative frames including the end guides and captions on a small screen. Render, then deliver. Normal output is a summary. Keep raw evidence local. Check validation.json and previews/review.jpg, preferably at most six frames and up to two short critical audio excerpts. Inspect the candidate thumbnail. Record actual observations, uncertainties with timestamps and the exact `reviewKey` in content-review.md. It combines the render key and thumbnail SHA-256. Correct proven defects, then validate the changed dependencies. Repeat deliver to promote. Check six readable files. Never infer perceived sync from timing data.
 5. Report the full viewing, pronunciation, pacing, accuracy, small-screen checks, music, caption overlap and navigation still owed by the creator. After explicit creator approval use `W approve --plan <delivery digest>` only for that delivery. Keep release and end-screen linking manual.
 
+## Optional cleanup after delivery
+
+Use the same course, lesson, checklist and original chat as the delivery. A cleanup request or reply goes directly to these commands. Skip `start` and production. For example, from the library root in the original chat, preview with
+
+```sh
+node .agents/skills/next-presentation/scripts/workflow.mjs cleanup "My Course" 01.02 --dry-run
+```
+
+Report the number of files and estimated space from `reclaimableBytes`. Ask at the end of the delivery report and wait for explicit consent. Only then repeat the command without `--dry-run` and report `removedBytes`. A declined or unanswered offer leaves all files intact. A failed preview or cleanup does not change delivery status.
+
+Cleanup verifies all six delivered hashes and skips other lessons. It removes only numbered JPEG frames and `mix.pcm` inside this lesson's render folders under `scenes/`. It preserves `master.mp4`, `render.json`, the frame index, paid voice files, previews, review records and final outputs. A later render regenerates missing frames as needed. No approval, synthesis or publication occurs.
+
 ## Sound and timing
 
 Check the first turn in preview. The chapter timestamp targets the page turn. Captions and event anchors stay on the narration clock. A turn follows the full exercise countdown and does not use any of the final 15 seconds.
