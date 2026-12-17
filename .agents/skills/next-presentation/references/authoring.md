@@ -19,6 +19,10 @@ Create the following version 1 JSON documents using the exact field names in the
 - metadata.json contains two or more titles, public description, keywords, playlist, pinned comment and short thumbnail lines. Optional thumbnailArt takes a workspace-relative asset path and hash. Write no private paths. Use creator-supplied video URLs only in workspace urls.json keyed by exact lesson IDs.
 - If the preview splits a multiword term, add it to the optional captionTerms array in metadata.json. The caption scorer prefers keeping these phrases together within duration, pause and line limits. Recompose without changing speech or word times.
 
+## Course question clock
+
+Check the private workspace.json before authoring. An optional questionClock names a trusted JavaScript asset in the course catalog. The workflow uses it for practice and for review questions with at least three seconds of thinking time. Write a concise title, up to four short lines, timed events and an optional prompt with the question to keep visible during recall. Use a standard text layout without an asset. A custom art scene supplies its own clock. Its makeArt(root, { scene, lesson }) receives the timed scene and lesson ID. Event times are absolute. Use speechEnd for the change to countdown and turn.start or end for the end of the pause. Inspect both phases in preview.
+
 ## Teaching and visual direction
 
 Mark a new `chapter` only at a real topic change. Before each new chapter, including Review, the renderer finishes the spoken block and its pause, turns the page in 0.4 seconds and holds the fully visible title for 1.2–2.6 seconds. The hold grows with word count and the length of technical terms. Aim for seven words or fewer. Shorten a heading if it is hard to read within the hold. Leave the opening and end screen free of extra chapter markers. Reserve long pauses for recall. Avoid marking an answer as a new chapter while a question is pending.

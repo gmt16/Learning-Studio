@@ -10,14 +10,40 @@ import { assertCurrent } from "./course.mjs";
 import { identity } from "./brand.mjs";
 import { hash } from "./media.mjs";
 import { inventory, client } from "./voice.mjs";
+export function applyQuestionClock(board, script, asset) {
+  if (!asset) return;
+  const blocks = new Map(script.blocks.map((b) => [b.id, b]));
+  for (const s of board.scenes) {
+    // Existing custom scenes supply their own timer and graphics.
+    if (s.layout === "art") continue;
+    if (
+      s.kind !== "practice" &&
+      !(s.kind === "review" && blocks.get(s.block)?.pause >= 3)
+    )
+      continue;
+    ensure(
+      !s.asset,
+      "Use the course question clock or custom timed art: " + s.id,
+    );
+    ensure(
+      s.lines.length <= 4,
+      "Split clock prompt into four lines or fewer: " + s.id,
+    );
+    s.asset = asset;
+    s.layout = "art";
+  }
+}
 export function authored(c) {
   assertCurrent(c);
   const board = storyboard.parse(c.read("storyboard.json"));
+  const narration = script.parse(c.read("script.json"));
+  const workspace = c.maybe(c.p("workspace.json"));
+  applyQuestionClock(board, narration, workspace?.questionClock);
   const brand = identity(c, new Set(board.scenes.map((s) => s.asset)));
   const input = {
     source: c.source,
     catalog: brand.catalog,
-    script: script.parse(c.read("script.json")),
+    script: narration,
     storyboard: board,
     objectives: objectives.parse(c.read("objectives.json")),
     meta: metadata.parse(c.read("metadata.json")),

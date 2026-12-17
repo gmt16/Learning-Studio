@@ -67,6 +67,11 @@ export async function produce(c, a, cmd, plan) {
     const guides = { ...data, guides: true };
     const chosen = data.scenes.flatMap((s) => [
       Math.floor((s.start + s.speechEnd) * 15),
+      ...(s.layout === "art" &&
+      (s.kind === "practice" || s.kind === "review") &&
+      (s.turn?.start ?? s.end) - s.speechEnd >= 3
+        ? [Math.floor((s.speechEnd + (s.turn?.start ?? s.end)) * 15)]
+        : []),
       ...(s.turn ? [Math.floor((s.turn.start + s.end) * 15)] : []),
     ]);
     await draw({ data: guides, assets, cache: previews, frames: chosen });

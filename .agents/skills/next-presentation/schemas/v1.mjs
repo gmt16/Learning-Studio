@@ -116,6 +116,7 @@ export const storyboard = z.object({
         simulation: z.boolean(),
         title: text,
         lines: z.array(z.string().min(1)).max(7),
+        prompt: text.optional(),
         asset: id.optional(),
         events: z.array(
           z.object({

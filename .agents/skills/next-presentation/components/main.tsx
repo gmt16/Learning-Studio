@@ -21,7 +21,8 @@ type Data = {
   course: string;
   id: string;
 };
-function Art({ name, time }: { name: string; time: number }) {
+function Art({ scene, time, lesson }: { scene: any; time: number; lesson: string }) {
+  const name = scene.file;
   const ref = useRef<HTMLDivElement>(null);
   const render = useRef<((t: number) => void) | null>(null);
   const [handle] = useState(() => delayRender("Course art"));
@@ -34,6 +35,7 @@ function Art({ name, time }: { name: string; time: number }) {
       try {
         render.current = ((window as any).makeArt || (window as any).makeTech)(
           ref.current,
+          { scene, lesson },
         );
         render.current!(now.current);
         continueRender(handle);
@@ -220,7 +222,7 @@ function Lesson({ data }: { data: Data }) {
       }}
     >
       {scene?.layout === "art" ? (
-        <Art key={scene.id} name={scene.file} time={t - scene.start} />
+        <Art key={scene.id} scene={scene} lesson={data.id} time={t - scene.start} />
       ) : (
         <Scene {...{ scene, data, t }} />
       )}
