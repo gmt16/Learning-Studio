@@ -2,6 +2,12 @@
 
 **TL;DR** Five Codex skills turn a syllabus or exam guide into an offline course with HTML lessons, quizzes, Anki flashcards, timed practice exams and optional narrated videos.
 
+## Example course
+
+**Kubernetes for the VCP-VVF Administrator** was generated with the five Learning Studio skills. It includes 12 interactive lessons with quizzes, Anki flashcards and three timed practice exams.
+
+[Open the course on GitHub Pages](https://gmt16.github.io/kubernetes-for-vcp-vvf/) · [View the course repository](https://github.com/gmt16/kubernetes-for-vcp-vvf)
+
 ## Get started
 
 1. Install Node.js 24 and run `git clone https://github.com/gmt16/Learning-Studio.git`.
