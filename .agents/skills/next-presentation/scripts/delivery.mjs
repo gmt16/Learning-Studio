@@ -7,6 +7,7 @@ import { auditVideo, thumbnail, montage } from "./quality.mjs";
 import { files, assertCurrent, valid } from "./course.mjs";
 import { authored, stage } from "./author.mjs";
 import { stamp } from "./timeline.mjs";
+import { auditMotion, reportVersion } from "./motion-review.mjs";
 export function navigation(source, urls) {
   return [
     ["previous", "left"],
@@ -105,7 +106,15 @@ ${list}
 ${a.brand.config.attribution}
 
 ${a.catalog.items
-  .filter((x) => a.storyboard.scenes.some((y) => y.asset === x.id))
+  .filter((x) =>
+    a.storyboard.scenes.some(
+      (y) =>
+        y.asset === x.id ||
+        a.catalog.items
+          .find((item) => item.id === y.asset)
+          ?.objects?.includes(x.id),
+    ),
+  )
   .map(
     (x) =>
       "- " + x.meaning + " (" + x.id + ", v" + x.version + ") — " + x.license,
@@ -217,6 +226,21 @@ export async function deliver(
   const videoHash = c.io.digest(out);
   const audit =
     report?.videoHash === videoHash ? report.measured : auditVideo(out, d);
+  const saved = c.maybe(c.file("motion-review.json"));
+  const motion =
+    saved?.version === reportVersion &&
+    saved.videoHash === videoHash &&
+    saved.renderKey === renderKey
+      ? saved
+      : { ...auditMotion(out, d), videoHash, renderKey };
+  c.write("motion-review.json", motion);
+  const motionSummary = {
+    ...motion.plan,
+    report: c.io.relative(c.file("motion-review.json")),
+    check: motion.rows
+      .filter((row) => row.holds.length || row.check)
+      .map((row) => row.id),
+  };
   const points =
     report?.videoHash === videoHash &&
     fs.existsSync(path.join(previews, "review.jpg"))
@@ -226,6 +250,7 @@ export async function deliver(
     version: 1,
     videoHash,
     measured: audit,
+    motion: motionSummary,
     sampleFrames: points,
     renderKey,
     words: d.groups.flat().length,
@@ -283,6 +308,7 @@ export async function deliver(
       thumbnailHash,
       reviewKey,
       measured: audit,
+      motion: motionSummary,
       sampleFrames: points,
       thumbnail: c.io.relative(target("thumbnail.png")),
     };

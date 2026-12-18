@@ -10,6 +10,7 @@ import { assertCurrent } from "./course.mjs";
 import { identity } from "./brand.mjs";
 import { hash } from "./media.mjs";
 import { inventory, client } from "./voice.mjs";
+import { motionPlan } from "./motion-review.mjs";
 export function applyQuestionClock(board, script, asset) {
   if (!asset) return;
   const blocks = new Map(script.blocks.map((b) => [b.id, b]));
@@ -22,7 +23,7 @@ export function applyQuestionClock(board, script, asset) {
     )
       continue;
     ensure(
-      !s.asset,
+      !s.asset && !s.motion,
       "Use the course question clock or custom timed art: " + s.id,
     );
     ensure(
@@ -50,13 +51,13 @@ export function authored(c) {
   };
   validate(input);
   for (const s of input.storyboard.scenes) {
+    const item = brand.catalog.items.find((item) => item.id === s.asset);
     ensure(
-      s.layout !== "art" ||
-        brand.catalog.items.some(
-          (item) => item.id === s.asset && item.file.endsWith(".js"),
-        ),
-      "Missing art",
+      !item?.path.startsWith("assets/objects/") &&
+        (!item?.objects || s.layout === "art"),
+      "Use course objects inside an art animation: " + s.id,
     );
+    ensure(s.layout !== "art" || item?.file?.endsWith(".js"), "Missing art");
     ensure(s.layout !== "flow" || s.lines.length <= 4, "Split flow diagram");
   }
   return { ...input, brand, fingerprint: hash([input, brand.previewKey]) };
@@ -72,7 +73,7 @@ export async function prepare(c, command, expected, retry = false) {
   if (command === "estimate") {
     if (c.record.stage !== "delivered" || inv.summary.calls)
       stage(c, "authored", { inputs: a.fingerprint });
-    return inv.summary;
+    return { ...inv.summary, motion: motionPlan(a.storyboard.scenes) };
   }
   if (command === "narrate" && inv.summary.calls) {
     ensure(

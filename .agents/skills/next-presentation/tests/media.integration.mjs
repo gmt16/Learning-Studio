@@ -7,10 +7,11 @@ import { libraryIO as lib, sha256 } from "../../next-lesson/scripts/io.mjs";
 import { start, valid } from "../scripts/course.mjs";
 import { cleanup } from "../scripts/cleanup.mjs";
 import { identity } from "../scripts/brand.mjs";
+import { library } from "../scripts/library.mjs";
 import { authored } from "../scripts/author.mjs";
 import { produce } from "../scripts/production.mjs";
 import { compose } from "../scripts/timeline.mjs";
-import { media, root } from "../scripts/media.mjs";
+import { media, root, inspect } from "../scripts/media.mjs";
 import { checklist, html, config } from "./fixture.mjs";
 
 process.chdir(root);
@@ -29,7 +30,27 @@ test("offline synthetic cut, simulated end screen, promotion and URL-only revisi
   lib.writeText(path.join(folder, "First/intro - First steps.html"), html);
   const c = start(folder, { chat });
   lib.writeJSON(c.p("brand/identity.json"), config);
-  lib.writeJSON(c.p("assets/catalog.json"), { version: 1, items: [] });
+  library(c);
+  const items = ["host", "compute"].map((id) => {
+    const group = id === "host" ? "objects" : "animations";
+    const file = "assets/" + group + "/" + id + ".js";
+    fs.copyFileSync(
+      path.join(root, "animations/examples", id + ".js"),
+      c.p(file),
+    );
+    return {
+      id,
+      version: 1,
+      meaning: id,
+      variants: [id],
+      path: file,
+      origin: "Example",
+      license: "Original",
+      hash: lib.digest(c.p(file)),
+      ...(id === "compute" ? { objects: ["host"] } : {}),
+    };
+  });
+  lib.writeJSON(c.p("assets/catalog.json"), { version: 1, items });
   lib.writeJSON(c.p("brand/identity.json"), {
     ...config,
     approvedPreview: identity(c).previewKey,
@@ -66,6 +87,16 @@ test("offline synthetic cut, simulated end screen, promotion and URL-only revisi
     events: [],
     chapter: { hook: "Start", practice: "Practice", review: "Review" }[id],
   }));
+  Object.assign(
+    scenes.find((s) => s.id === "explain"),
+    {
+      layout: "art",
+      simulation: true,
+      asset: "compute",
+      events: [{ anchor: "Count", focus: 0 }],
+      motion: { change: "VM moves", fixed: "Datastore", cues: [0] },
+    },
+  );
   c.write("objectives.json", {
     version: 1,
     items: [
@@ -100,6 +131,7 @@ test("offline synthetic cut, simulated end screen, promotion and URL-only revisi
     thumbnail: ["Count"],
   });
   let a = authored(c);
+  assert.equal(a.brand.catalog.items.length, 2);
   a.resolved = {};
   a.summary = { spent: 0 };
   for (const id of kinds) {
@@ -124,16 +156,32 @@ test("offline synthetic cut, simulated end screen, promotion and URL-only revisi
   assert.equal(data.duration - data.endStart, 15);
   assert.equal(data.scenes.at(-1).start, data.endStart);
   assert.ok(data.duration > 25);
-  await produce(c, a, "preview");
+  const sample = await produce(c, a, "preview");
+  assert.equal(sample.clips.length, 1);
+  const clip = c.io.local(sample.clips[0].file);
+  const streams = inspect(clip).streams;
+  assert.equal(streams[0].width, 960);
+  assert.equal(streams[0].nb_frames, "20");
+  assert.equal(streams[1].codec_type, "audio");
   await produce(c, a, "render");
   const first = await produce(c, a, "deliver");
   assert.equal(first.status, "review_sample");
+  assert.equal(first.motion.planned, 1);
+  const report = c.read("motion-review.json");
+  assert.equal(report.rows[0].basis, "sampled");
+  assert.ok(report.rows[0].changedSamples > 0);
+  assert.equal(report.renderKey, first.renderKey);
+  assert.equal(report.rows[0].plan.fixed, "Datastore");
   const review = c.file("content-review.md");
   c.io.writeText(review, first.renderKey);
   assert.equal((await produce(c, a, "deliver")).status, "review_sample");
   c.io.writeText(review, "Synthetic test " + first.reviewKey);
   await produce(c, a, "deliver");
   const before = c.record.delivery;
+  assert.match(
+    c.io.readText(path.join(before.path, "references.md")),
+    /host \(host, v1\)/,
+  );
   c.write("metadata.json", { ...a.meta, thumbnail: ["Count again"] });
   a = { ...a, ...authored(c) };
   const cover = await produce(c, a, "deliver");

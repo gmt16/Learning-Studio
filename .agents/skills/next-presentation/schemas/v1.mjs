@@ -118,6 +118,14 @@ export const storyboard = z.object({
         lines: z.array(z.string().min(1)).max(7),
         prompt: text.optional(),
         asset: id.optional(),
+        motion: z
+          .object({
+            change: text,
+            fixed: text.optional(),
+            cues: z.array(z.number().int().nonnegative()),
+            preview: z.boolean().optional(),
+          })
+          .optional(),
         events: z.array(
           z.object({
             anchor: text,
@@ -153,6 +161,7 @@ export const catalog = z.object({
       origin: text,
       license: text,
       hash: text,
+      objects: z.array(id).optional(),
     }),
   ),
 });
@@ -250,6 +259,17 @@ export function validate(input) {
       "Unknown evidence or goal: " + b.id,
     );
     ensure(!s.asset || assets.has(s.asset), "Missing asset " + s.asset);
+    if (s.motion) {
+      ensure(
+        s.layout === "art" &&
+          s.kind !== "practice" &&
+          !(s.kind === "review" && b.pause >= 3) &&
+          s.motion.cues.every(
+            (n, i, cues) => n < s.events.length && (!i || n > cues[i - 1]),
+          ),
+        "Use motion on teaching art with ordered event indices: " + s.id,
+      );
+    }
     ensure(
       (s.layout === "end") === (s.kind === "end") &&
         (s.kind === "end") === (i === scenes.size - 1),

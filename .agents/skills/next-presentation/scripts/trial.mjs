@@ -14,7 +14,13 @@ export async function profileSample(c, mode, expected, retry = false) {
   const block = a.script.blocks[0],
     scene = a.storyboard.scenes[0];
   const inv = inventory(c, brand.config.voice, [block]);
-  const id = hash([brand.previewKey, scene, block]);
+  const hook = a.catalog.items.find((x) => x.id === scene.asset);
+  const id = hash([
+    brand.previewKey,
+    scene,
+    block,
+    ...(hook?.objects ? [brand.digests[hook.file]] : []),
+  ]);
   const dir = c.file("previews/trial-" + id.slice(0, 12));
   const out = path.join(dir, "preview.mp4");
   if (mode === "sample-estimate") return inv.summary;

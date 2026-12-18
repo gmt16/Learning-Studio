@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import { parseArgs } from "node:util";
 import { cleanup } from "./cleanup.mjs";
-import { start } from "./course.mjs";
+import { start, open } from "./course.mjs";
+import { library } from "./library.mjs";
 import { adopt, identity } from "./brand.mjs";
 import { prepare, stage } from "./author.mjs";
 import { reconcile } from "./voice.mjs";
@@ -43,6 +44,7 @@ async function run() {
     "Unexpected --retry",
   );
   ensure(args.length <= 1, "Unexpected arguments");
+  if (cmd === "library") return library(open(course, checklist));
   ensure(
     [
       "start",

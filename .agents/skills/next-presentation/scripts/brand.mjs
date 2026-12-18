@@ -1,6 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
-import { ensure, createIO, libraryIO } from "../../next-lesson/scripts/io.mjs";
+import {
+  ensure,
+  createIO,
+  libraryIO,
+  sha256,
+} from "../../next-lesson/scripts/io.mjs";
+import { bundleAnimation } from "./library.mjs";
 import { profile, catalog } from "../schemas/v1.mjs";
 import { hash } from "./media.mjs";
 const allowed = /\.(ttf|woff2?|otf|png|webp|jpe?g|mp3|wav|txt|mp4|svg)$/i;
@@ -58,8 +64,42 @@ export function identity(c, used) {
   if (music) digests.music = c.io.digest(music);
   const branding = { ...digests };
   const list = catalog.parse(c.io.readJSON(c.p("assets/catalog.json")));
-  if (used) list.items = list.items.filter((a) => used.has(a.id));
+  const index = new Map(list.items.map((item) => [item.id, item]));
+  ensure(index.size === list.items.length, "Duplicate asset ID");
+  const selected = used && new Set(used);
+  for (const item of list.items) {
+    if (!used || used.has(item.id)) {
+      for (const id of item.objects ?? []) {
+        ensure(index.has(id), "Missing course object " + id);
+        selected?.add(id);
+      }
+    }
+  }
+  if (selected) list.items = list.items.filter((a) => selected.has(a.id));
+  const read = (a) => {
+    const bytes = fs.readFileSync(c.io.local(c.p(a.path), c.p("assets")));
+    ensure(sha256(bytes) === a.hash, "Resource changed: " + a.id);
+    return bytes.toString("utf8");
+  };
   for (const a of list.items) {
+    if (a.objects) {
+      ensure(
+        a.path.endsWith(".js") && new Set(a.objects).size === a.objects.length,
+        "Check animation and object IDs: " + a.id,
+      );
+      const code = bundleAnimation(
+        a,
+        a.objects.map((id) => index.get(id)),
+        config.palette,
+        read,
+      );
+      a.file = a.id + ".js";
+      assets[a.file] = code;
+      digests[a.file] = sha256(code);
+      continue;
+    }
+    if (a.path.startsWith("assets/objects/") && used && !used.has(a.id))
+      continue;
     const f = c.io.local(c.p(a.path), c.p("assets"));
     ensure(c.io.digest(f) === a.hash, "Resource changed: " + a.id);
     ensure(/\.(js|png|jpe?g|svg|webp)$/.test(a.path), "Unsupported art");

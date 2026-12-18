@@ -4,6 +4,7 @@ import { ensure, sha256 } from "../../next-lesson/scripts/io.mjs";
 import { compose, keys } from "./timeline.mjs";
 import { draw, root, hash, meter, pcm, encode } from "./media.mjs";
 import { stage } from "./author.mjs";
+import { motionPlan, previewMotion } from "./motion-review.mjs";
 
 function mix(track, brand) {
   const tune = brand.music && pcm(brand.music);
@@ -48,6 +49,7 @@ export async function produce(c, a, cmd, plan) {
     chapters: data.chapters,
     audioRepairs: data.audioRepairs,
     renderKey,
+    motion: motionPlan(data.scenes),
   };
   c.write("timeline.json", data);
   c.io.writeText(c.file("captions/captions.en-US.srt"), srt);
@@ -64,7 +66,6 @@ export async function produce(c, a, cmd, plan) {
     fs.existsSync(out) &&
     previous.sha === c.io.digest(out);
   if (cmd === "preview") {
-    const guides = { ...data, guides: true };
     const chosen = data.scenes.flatMap((s) => [
       Math.floor((s.start + s.speechEnd) * 15),
       ...(s.layout === "art" &&
@@ -74,8 +75,8 @@ export async function produce(c, a, cmd, plan) {
         : []),
       ...(s.turn ? [Math.floor((s.turn.start + s.end) * 15)] : []),
     ]);
-    await draw({ data: guides, assets, cache: previews, frames: chosen });
-    return { ...info, preview: chosen };
+    const clips = await previewMotion(c, data, assets, track, chosen, previews);
+    return { ...info, preview: chosen, clips };
   }
   ensure(
     a.brand.config.approvedPreview === a.brand.previewKey,

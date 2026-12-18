@@ -100,7 +100,8 @@ export function meter(folder) {
     };
   };
 }
-export async function encode(files, audio, out) {
+export async function encode(files, audio, out, { preview = false } = {}) {
+  const fps = preview ? "10" : "30";
   const args = [
     "-v",
     "error",
@@ -108,7 +109,7 @@ export async function encode(files, audio, out) {
     "-f",
     "image2pipe",
     "-framerate",
-    "30",
+    fps,
     "-vcodec",
     "mjpeg",
     "-i",
@@ -122,7 +123,9 @@ export async function encode(files, audio, out) {
     "-i",
     audio,
     "-vf",
-    "scale=in_range=full:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709,format=yuv420p",
+    "scale=" +
+      (preview ? "960:540:" : "") +
+      "in_range=full:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709,format=yuv420p",
     "-c:v",
     "libx264",
     "-threads",
@@ -132,7 +135,7 @@ export async function encode(files, audio, out) {
     "-preset",
     "veryfast",
     "-r",
-    "30",
+    fps,
     "-g",
     "60",
     "-colorspace",
@@ -196,7 +199,9 @@ export async function draw({
     fs.mkdirSync(publicDir);
     for (const [name, file] of Object.entries(assets)) {
       ensure(path.basename(name) === name, "Unsafe asset");
-      fs.copyFileSync(file, path.join(publicDir, name));
+      if (Buffer.isBuffer(file))
+        fs.writeFileSync(path.join(publicDir, name), file);
+      else fs.copyFileSync(file, path.join(publicDir, name));
     }
     const serveUrl = await bundle({
       entryPoint: path.join(root, "components/main.tsx"),
