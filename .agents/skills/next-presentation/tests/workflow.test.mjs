@@ -19,11 +19,53 @@ import { cleanup } from "../scripts/cleanup.mjs";
 import { align, inventory, requests, reconcile } from "../scripts/voice.mjs";
 import { anchorIndices, timedEvents } from "../scripts/anchors.mjs";
 import { navigation, promote, recoverPromotion } from "../scripts/delivery.mjs";
-import { keys, chapters, group, stamp } from "../scripts/timeline.mjs";
+import {
+  alignedWords,
+  keys,
+  chapters,
+  group,
+  stamp,
+} from "../scripts/timeline.mjs";
 import { validate } from "../schemas/v1.mjs";
 import { root, hash, media, inspect, encode } from "../scripts/media.mjs";
 import childProcess from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
+
+test("reviewed word timing follows the recording and updates caption and event times", () => {
+  const recording = {
+    hash: "a".repeat(64),
+    duration: 1,
+    words: [
+      { word: "Check", start: 0, end: 0.1 },
+      { word: "access.", start: 0.8, end: 0.9 },
+    ],
+  };
+  const block = { id: "check", display: "Check access." };
+  assert.equal(alignedWords(block, recording), recording.words);
+  block.wordTiming = {
+    audioHash: recording.hash,
+    words: [
+      ["Check", 0, 0.4],
+      ["access.", 0.4, 0.95],
+    ],
+  };
+  const words = alignedWords(block, recording);
+  assert.equal(group(words).length, 1);
+  assert.equal(timedEvents(block, [{ anchor: "access" }], words)[0].time, 0.4);
+  assert.equal(recording.words[1].start, 0.8);
+  assert.throws(
+    () => alignedWords(block, { ...recording, hash: "b".repeat(64) }),
+    /Stale/,
+  );
+  for (const bad of [
+    ["access.", 0.3, 0.9],
+    ["access.", 0.4, 1.1],
+    ["other", 0.4, 0.9],
+  ]) {
+    block.wordTiming.words[1] = bad;
+    assert.throws(() => alignedWords(block, recording), /Invalid/);
+  }
+});
 
 test("caption terms preserve the original words and respect real pauses", () => {
   const words = "The team opens the blue folder then finds the document."

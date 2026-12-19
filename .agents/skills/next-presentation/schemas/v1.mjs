@@ -74,6 +74,20 @@ export const script = z.object({
         pronunciation: dictionary,
         pause: z.number().min(0).max(8),
         evidence: ids,
+        wordTiming: z
+          .object({
+            audioHash: z.string().regex(/^[a-f0-9]{64}$/),
+            words: z
+              .array(
+                z.tuple([
+                  text,
+                  z.number().nonnegative(),
+                  z.number().positive(),
+                ]),
+              )
+              .min(1),
+          })
+          .optional(),
         context: z
           .object({
             previous_text: text.optional(),

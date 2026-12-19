@@ -100,6 +100,30 @@ function titleFrames(title) {
   );
   return Math.min(78, Math.max(36, 12 + reading));
 }
+// Apply reviewed block-relative times before deriving captions and motion cues.
+// Leave the provider response and the verified alignment cache untouched.
+export function alignedWords(block, recording) {
+  const timing = block.wordTiming;
+  if (!timing) return recording.words;
+  ensure(
+    timing.audioHash === recording.hash &&
+      timing.words.length === recording.words.length,
+    "Stale word timing for " + block.id,
+  );
+  let last = 0;
+  return timing.words.map(([word, start, end], i) => {
+    ensure(
+      word === recording.words[i].word &&
+        start >= last &&
+        start < end &&
+        end <= recording.duration,
+      "Invalid word timing for " + block.id + " at word " + (i + 1),
+    );
+    last = end;
+    return { word, start, end };
+  });
+}
+
 export function compose(a) {
   const { brand, source, script, storyboard, resolved } = a;
   const scenes = [],
@@ -118,7 +142,7 @@ export function compose(a) {
     const s = storyboard.scenes[i],
       r = resolved[b.id];
     const start = samples / 48000;
-    const words = r.words.map((w) => ({
+    const words = alignedWords(b, r).map((w) => ({
       word: w.word,
       start: w.start + start,
       end: w.end + start,
