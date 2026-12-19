@@ -1,16 +1,34 @@
-// A course object. Coordinates are relative to the host center.
-function makeObject(x, y, name, active) {
-  const stroke = active ? palette.mint : palette.muted;
-  return `<g transform="translate(${x} ${y})">
-    <rect x="-236" y="-73" width="472" height="146" rx="26" fill="${palette.surface}" stroke="${stroke}" stroke-width="4"/>
-    ${[-28, 14]
-      .map(
-        (
-          top,
-        ) => `<rect x="-191" y="${top}" width="81" height="25" rx="6" fill="${stroke}"/>
-      <circle cx="-172" cy="${top + 12}" r="6" fill="${palette.background}"/>`,
-      )
-      .join("")}
-    <text x="52" y="18" font-size="48" fill="${palette.text}">${name}</text>
-  </g>`;
+// Course object for a studio-v1 animation.
+function makeObject({ x, y, name, active }) {
+  const {
+    group: g,
+    box,
+    rect: r,
+    repeat,
+    shadow,
+    glow,
+    path: p,
+    text: tx,
+  } = visual;
+  const color = active ? palette.mint : palette.muted;
+  const bay = (i) =>
+    g(
+      -237 + 82 * i,
+      17,
+      r(0, 0, 73, 64, 5, "#091e32", "#8dabbc", 2) +
+        repeat(6, (j) => r(10 + j * 9, 7, 4, 33, 2, "#34536a")) +
+        r(8, 47, 39, 6, 2, "#56849c") +
+        r(53, 47, 10, 6, 2, color) +
+        glow(58, 50, 16, active ? 0.63 : 0),
+    );
+  return g(
+    x,
+    y,
+    shadow(0, 108, 710, 99) +
+      box(-261, 0, 464, 100, 64) +
+      r(-252, 8, 447, 82, 6, "#102736") +
+      repeat(4, bay) +
+      p("M132 35a21 21 0 1 0 22 0M143 26v23", color, 5) +
+      tx(-20, 164, name, 44, palette.text),
+  );
 }

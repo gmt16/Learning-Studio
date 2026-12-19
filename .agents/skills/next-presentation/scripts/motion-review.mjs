@@ -36,7 +36,13 @@ export function motionPlan(scenes) {
 
 export function clipWindows(scenes) {
   const priority = (s) =>
-    s.motion?.preview ? 0 : s.motion && teaching(s) ? 1 : teaching(s) ? 2 : 3;
+    s.motion?.preview || s.motion?.previewCue != null
+      ? 0
+      : s.motion && teaching(s)
+        ? 1
+        : teaching(s)
+          ? 2
+          : 3;
   const ordered = scenes
     .filter(eligible)
     .sort((a, b) => priority(a) - priority(b));
@@ -64,10 +70,12 @@ export function clipWindows(scenes) {
       return;
     clips.push({ scene: s.id, start, length });
   }
-  for (const s of ordered) add(s, s.motion ? s.motion.cues[0] : 0);
+  const primary = (s) =>
+    s.motion ? (s.motion.previewCue ?? s.motion.cues[0]) : 0;
+  for (const s of ordered) add(s, primary(s));
   // Fill spare slots with later actions that lack time to settle in the first clip.
   for (const s of ordered)
-    for (const i of s.motion?.cues.slice(1) ?? []) add(s, i);
+    for (const i of s.motion?.cues ?? []) if (i !== primary(s)) add(s, i);
   return clips;
 }
 

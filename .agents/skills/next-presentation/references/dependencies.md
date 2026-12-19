@@ -10,4 +10,6 @@ Changes to chapter turns and local beep cleanup use existing speech. Recompose, 
 
 Map key order does not affect speech identity. Existing receipts keep their original keys and hashes. Compare the rendered video and thumbnail with the last valid delivery for metadata-only changes. A new thumbnail requires a new visual review even when the video is reused. Pending URLs stay in creator notes until supplied.
 
+The optional `visual: "studio-v1"` catalog field adds the shared visual factory to that animation's bundle. Leave older entries unchanged. Preserve published factory versions, and add a distinct version and selector for future changes. Direction notes and examples are authoring references only.
+
 Version course objects and animations under new IDs to preserve earlier lessons. Changing a referenced object, its animation or the shared motion implementation changes the bundled asset digest. Recompose, preview and render affected visuals with cached audio. The catalog hash covers each source file separately. Keep the private motion report with the matching render. Clips and reports stay out of the six public files.

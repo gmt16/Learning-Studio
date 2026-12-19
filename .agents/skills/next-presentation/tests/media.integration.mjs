@@ -47,7 +47,7 @@ test("offline synthetic cut, simulated end screen, promotion and URL-only revisi
       origin: "Example",
       license: "Original",
       hash: lib.digest(c.p(file)),
-      ...(id === "compute" ? { objects: ["host"] } : {}),
+      ...(id === "compute" ? { objects: ["host"], visual: "studio-v1" } : {}),
     };
   });
   lib.writeJSON(c.p("assets/catalog.json"), { version: 1, items });
@@ -94,7 +94,12 @@ test("offline synthetic cut, simulated end screen, promotion and URL-only revisi
       simulation: true,
       asset: "compute",
       events: [{ anchor: "Count", focus: 0 }],
-      motion: { change: "VM moves", fixed: "Datastore", cues: [0] },
+      motion: {
+        change: "VM moves",
+        fixed: "Datastore",
+        cues: [0],
+        previewCue: 0,
+      },
     },
   );
   c.write("objectives.json", {
@@ -130,6 +135,13 @@ test("offline synthetic cut, simulated end screen, promotion and URL-only revisi
     comment: "How many?",
     thumbnail: ["Count"],
   });
+  const board = c.read("storyboard.json");
+  const plan = board.scenes.find((s) => s.id === "explain").motion;
+  plan.previewCue = 1;
+  c.write("storyboard.json", board);
+  assert.throws(() => authored(c), /ordered event indices/);
+  plan.previewCue = 0;
+  c.write("storyboard.json", board);
   let a = authored(c);
   assert.equal(a.brand.catalog.items.length, 2);
   a.resolved = {};

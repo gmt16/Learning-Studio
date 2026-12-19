@@ -35,4 +35,8 @@ Speak directly to beginners or the actual checklist audience in natural American
 
 Start with a 10–20 second problem, identify the full title and course for 5–10 seconds, state usable goals in 15–30 seconds and restore context in 20–60 seconds. Develop one idea at a time. Work an example, ask a prediction, vary an important condition, allow 3–8 seconds of thinking time, explain the likely mistake and solve the hook. For longer work invite the learner to pause. Finish with a standalone 45–120 second Review using retrieval and a visual synthesis. Bridge to the next lesson in 10–20 seconds or conclude the course. Reserve the last 15 seconds. Allow roughly 5–10, 10–20 or 20–30 minutes by difficulty. Propose a split only when necessary.
 
+## Visual craftsmanship and spatial design
+
+Read [visual design](visual-design.md) and any course direction listed by `W library`. Pick a reference from the course. Plan the relative scale, physical and logical layers, materials, light, contact shadows and recognizable features before drawing. Use course objects at the detail level the shot supports. Test silhouette, caption clearance and the complete action on a small screen. Keep the viewing angle, colors and labels consistent across a sequence.
+
 Prefer dark technical diagrams with restrained light, depth and clear trajectories for mechanisms. Use quieter typography for code, comparisons and recall. Original illustration can explain an analogy when its limits are clear. Pair color with labels and shapes. Aim for 72–88 px titles, 52–64 px headings, 34–52 px explanations, 30–38 px code and 40–48 px captions at 1080p. Keep room for controls. Use deliberate, seekable reveals and highlight only relevant details. Review phone-scale samples.

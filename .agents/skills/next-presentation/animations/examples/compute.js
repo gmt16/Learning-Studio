@@ -1,38 +1,71 @@
-// Conceptual migration, with one event at the narrated transfer.
-window.makeArt = (root, { scene }) => {
+// In the animation catalog entry set visual to studio-v1 and objects to ["host"].
+window.makeArt = function compute(root, { scene }) {
+  const {
+    text: tx,
+    group: g,
+    rect: r,
+    path: p,
+    arc,
+    cylinder,
+    shadow,
+    materials,
+  } = visual;
+  const { text, mint, focus, warning } = palette;
+  // One cue moves the VM. With two cues, copy memory before handing off execution.
   const start = motion.cue(scene, 0);
-  const p = palette;
-  const width = 1060;
-  root.innerHTML = `<svg width="1920" height="1080" font-weight="600" text-anchor="middle">
-    <defs>
-      <linearGradient id="store" x2="0" y2="1">
-        <stop stop-color="${p.surface}"/><stop offset="1" stop-color="${p.background}"/>
-      </linearGradient>
-    </defs>
-    <text x="1800" y="94" text-anchor="end" font-size="32" fill="${p.warning}">Simulation</text>
-    <text x="960" y="202" font-size="72" fill="${p.text}">Only the compute host changes</text>
-    <path d="M430 336H1490" fill="none" stroke="${p.focus}" stroke-width="5" stroke-dasharray="12 14"/>
-    <path d="M430 562V740H1490V562" fill="none" stroke="${p.muted}" stroke-width="5"/>
-    <path d="M656 691V779a304 32 0 0 0 608 0V691" stroke="${p.focus}" stroke-width="4" fill="url(#store)"/>
-    <ellipse cx="960" cy="691" rx="304" ry="32" fill="${p.surface}" stroke="${p.focus}" stroke-width="4"/>
-    <text x="960" y="776" font-size="43" fill="${p.text}">Shared datastore</text>
-    <g id="hosts"></g>
-    <g id="vm">
-      <rect x="-123" y="-51" width="246" height="102" rx="22" fill="${p.mint}"/>
-      <path d="M-88 -20L-52 0L-88 20Z" fill="${p.background}"/>
-      <text x="23" y="17" font-size="51" fill="${p.background}">VM</text>
-    </g>
-  </svg>`;
-  const vm = root.querySelector("#vm");
-  const hosts = root.querySelector("#hosts");
+  const handoff = scene.events.length > 1 ? motion.cue(scene, 1) : start;
+  root.innerHTML = `<svg width="1920" height="1080"><defs>${materials()}</defs>
+ ${tx(1810, 91, "Simulation", 32, warning, 630, "end")}
+ ${tx(960, 215, scene.title, 68, text)}
+ ${p("M400 564H262V733H1658V564H1520", focus, 5)}
+ ${shadow(960, 803, 650, 87)}
+ ${visual.repeat(3, (i) =>
+   g(
+     960,
+     725 - i * 39,
+     cylinder(0, 0, 364, 36, 26, "url(#sv-side)", "#376075", focus) +
+       r(-19, 38, 38, 6, 3, mint) +
+       visual.glow(0, 42, 16, 0.7),
+   ),
+ )}
+ ${tx(960, 849, "Shared datastore", 42, text)}
+ ${handoff > start ? p("M655 521H1265l-19 -14M1265 521l-19 14", focus, 4) : ""}
+ <g id="action"></g></svg>`;
+  const stage = root.querySelector("#action");
   return (seconds) => {
-    const u = motion.progress(seconds, start, 1.45);
-    vm.setAttribute(
-      "transform",
-      "translate(" + motion.grow(430, 430 + width, u) + " 336)",
-    );
-    hosts.innerHTML =
-      objects.host(430, 508, "Host A", u < 1) +
-      objects.host(1490, 508, "Host B", u === 1);
+    const u = motion.progress(seconds, handoff, 1.65);
+    const stream =
+      handoff > start
+        ? visual
+            .packets(
+              (t) => [655 + 610 * t, 521],
+              motion.progress(seconds, start, handoff - start),
+              12,
+            )
+            .map(({ point: [x, y], opacity }) =>
+              g(
+                x,
+                y,
+                visual.glow(0, 0, 25) +
+                  visual.box(-14, -8, 21, 17, 8, { face: mint }),
+                1,
+                opacity,
+              ),
+            )
+            .join("")
+        : "";
+    const [x, y] = arc([400, 388], [1520, 388], 70, u);
+    stage.innerHTML =
+      stream +
+      objects.host({ x: 400, y: 492, name: "Host A", active: u < 1 }) +
+      objects.host({ x: 1520, y: 492, name: "Host B", active: u === 1 }) +
+      g(
+        x,
+        y,
+        r(-142, -55, 300, 105, 20, "#235770", mint, 2) +
+          r(-155, -44, 300, 105, 20, "url(#sv-glass)", mint, 3) +
+          p("M-105 -12l34 21 -34 21Z", mint, 2, mint) +
+          tx(12, 26, "VM", 50, text),
+      );
   };
 };

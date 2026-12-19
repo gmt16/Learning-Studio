@@ -124,6 +124,7 @@ export const storyboard = z.object({
             fixed: text.optional(),
             cues: z.array(z.number().int().nonnegative()),
             preview: z.boolean().optional(),
+            previewCue: z.number().int().nonnegative().optional(),
           })
           .optional(),
         events: z.array(
@@ -162,6 +163,9 @@ export const catalog = z.object({
       license: text,
       hash: text,
       objects: z.array(id).optional(),
+      visual: z.literal("studio-v1").optional(),
+    }).refine((item) => !item.visual || !!item.objects, {
+      message: "Visual helpers require an animation with an objects list",
     }),
   ),
 });
@@ -264,6 +268,8 @@ export function validate(input) {
         s.layout === "art" &&
           s.kind !== "practice" &&
           !(s.kind === "review" && b.pause >= 3) &&
+          (s.motion.previewCue === undefined ||
+            s.motion.cues.includes(s.motion.previewCue)) &&
           s.motion.cues.every(
             (n, i, cues) => n < s.events.length && (!i || n > cues[i - 1]),
           ),

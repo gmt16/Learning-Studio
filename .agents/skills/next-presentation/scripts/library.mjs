@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { Script } from "node:vm";
 import { ensure } from "../../next-lesson/scripts/io.mjs";
 import { catalog } from "../schemas/v1.mjs";
+import { createVisual } from "../animations/visual-v1.mjs";
 import { createMotion } from "../animations/motion.mjs";
 
 export function library(c) {
@@ -14,15 +15,20 @@ export function library(c) {
   }
   return {
     global: Object.keys(createMotion()),
+    visual: { "studio-v1": Object.keys(createVisual()) },
+    direction: fs.existsSync(c.p("assets/visual-design.md"))
+      ? c.io.relative(c.p("assets/visual-design.md"))
+      : undefined,
     catalog: c.io.relative(c.p("assets/catalog.json")),
     items: list.items.map(
-      ({ id, version, meaning, variants, path, objects }) => ({
+      ({ id, version, meaning, variants, path, objects, visual }) => ({
         id,
         version,
         meaning,
         variants,
         path,
         objects,
+        visual,
       }),
     ),
   };
@@ -36,6 +42,9 @@ export function bundleAnimation(entry, objects, palette, read) {
     "const palette = " + JSON.stringify(palette) + ";",
     "const objects = Object.create(null);",
   ];
+  // Opt in per animation. Keep legacy bundles byte-for-byte stable.
+  if (entry.visual === "studio-v1")
+    parts.push("const visual = (" + createVisual.toString() + ")();");
   for (const object of objects) {
     ensure(
       object.path.startsWith("assets/objects/") &&
