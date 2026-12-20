@@ -455,6 +455,20 @@ test("a clipped final time requires reviewed words bound to the recording", () =
   assert.throws(() => align(b, a, 0.075, hash), /Invalid/);
 });
 
+test("reviewed interior word must fit the gap and match the recording", () => {
+  const b = { id: "gap", display: "A B C", spoken: "A B C", pronunciation: {} };
+  const a = alignText(b.spoken);
+  a.character_end_times_seconds[2] = a.character_start_times_seconds[2];
+  const hash = "a".repeat(64);
+  assert.throws(() => align(b, a, 1, hash), /Empty word/);
+  b.wordTiming = { audioHash: hash, words: [["A", 0, .025], ["B", .04, .08], ["C", .1, .125]] };
+  assert.throws(() => align(b, a, 1, "b".repeat(64)), /Stale/);
+  assert.equal(align(b, a, 1, hash).words[1].end, .08);
+  b.wordTiming.words[1][2] = .11;
+  assert.throws(() => align(b, a, 1, hash), /Empty word/);
+  b.wordTiming.words[1] = ["X", .04, .08];
+  assert.throws(() => align(b, a, 1, hash), /Invalid/);
+});
 function mock(t) {
   const a = fixture(t),
     c = start(a.folder, { chat: a.chat() });

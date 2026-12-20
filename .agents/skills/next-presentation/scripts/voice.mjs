@@ -98,7 +98,7 @@ export function align(b, a, duration, audioHash) {
   }
   let needsReview = false;
   let cursor = 0;
-  let words = mapping(b).map(({ word, spoken }) => {
+  let words = mapping(b).map(({ word, spoken }, spansIndex) => {
     const start = starts[cursor];
     cursor += [...spoken].length;
     let end = ends[cursor - 1];
@@ -108,10 +108,17 @@ export function align(b, a, duration, audioHash) {
       corrections.push({ word, raw: end, end: duration });
       end = duration;
     }
-    // A reviewed alignment can recover a terminal word lost to the duration
-    // clamp. The original text, character order and 125 ms limit still apply.
-    if (start >= end && start >= duration && cursor === letters.length + 1 &&
-        b.wordTiming && audioHash) {
+    // A provider may assign an audible word zero duration between two
+    // spaces. Only accept a reviewed interval inside the neighboring gap.
+    // alignedWords also verifies the hash, every token and the full timeline.
+    const first = cursor - 1 - [...spoken].length;
+    const reviewed = b.wordTiming?.words[spansIndex];
+    const collapsed = start === end && start < duration &&
+      first >= 2 && cursor < letters.length &&
+      letters[first - 1] === " " && letters[cursor - 1] === " " &&
+      reviewed && reviewed[1] >= ends[first - 2] && reviewed[2] <= starts[cursor];
+    const clipped = start >= end && start >= duration && cursor === letters.length + 1;
+    if ((clipped || collapsed) && b.wordTiming && audioHash) {
       needsReview = true;
       return { word, start, end };
     }
