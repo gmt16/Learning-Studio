@@ -49,7 +49,7 @@ export async function produce(c, a, cmd, plan) {
     chapters: data.chapters,
     audioRepairs: data.audioRepairs,
     renderKey,
-    motion: motionPlan(data.scenes),
+    motion: motionPlan(data.scenes, a.script.blocks),
   };
   c.write("timeline.json", data);
   c.io.writeText(c.file("captions/captions.en-US.srt"), srt);

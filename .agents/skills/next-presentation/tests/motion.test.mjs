@@ -86,6 +86,49 @@ test("the plan distinguishes clocks, unplanned art, templates and explanations",
   assert.ok(clips.every((c) => c.start + c.length * 3 <= 25 * 30));
 });
 
+test("a moving read-only recap still flags the missing write before and after render", () => {
+  const block = {
+    id: "recap",
+    display: "Then write and read back a file.",
+    pause: 0.5,
+  };
+  const recap = {
+    ...demo,
+    id: "recap",
+    block: block.id,
+    kind: "review",
+    events: [
+      { anchor: "write", time: 8 },
+      { anchor: "read back", time: 8.48 },
+    ],
+  };
+  const expected = [{ scene: "recap", missing: ["write"] }];
+  assert.deepEqual(motionPlan([recap], [block]).writeRead, expected);
+  const samples = Buffer.alloc(50 * 192 * 64);
+  samples.fill(255, 18 * 192 * 64);
+  const report = motionReport([recap], samples, [block]);
+  assert.ok(report.rows[0].changedSamples > 0);
+  assert.deepEqual(report.plan.writeRead, expected);
+  assert.ok(report.rows[0].check);
+  assert.deepEqual(motionPlan([recap], [{ ...block, pause: 5 }]).writeRead, []);
+  assert.deepEqual(
+    motionPlan([recap], [{ ...block, display: "Only read back a file." }])
+      .writeRead,
+    [],
+  );
+  recap.motion = { ...demo.motion, cues: [0, 1], previewCue: 0 };
+  assert.deepEqual(motionPlan([recap], [block]).writeRead[0].missing, []);
+  const earlier = [1, 2, 3].map((id) => ({
+    ...demo,
+    id,
+    motion: { ...demo.motion, preview: true },
+  }));
+  const clips = clipWindows([...earlier, recap]);
+  assert.equal(clips.length, 3);
+  const clip = clips.find((c) => c.scene === recap.id);
+  assert.ok(clip.start / 30 < 8 && (clip.start + clip.length * 3) / 30 > 10.51);
+});
+
 test("a declared animation can still be flagged, and pauses do not count", () => {
   const pixels = 192 * 64;
   const samples = Buffer.alloc(50 * pixels);

@@ -1,3 +1,4 @@
+import { alignedWords } from "./timeline.mjs";
 import fs from "node:fs";
 import { ensure, sha256 } from "../../next-lesson/scripts/io.mjs";
 import { hash, pcm } from "./media.mjs";
@@ -72,7 +73,7 @@ export function mapping(b) {
   );
   return spans;
 }
-export function align(b, a, duration) {
+export function align(b, a, duration, audioHash) {
   const {
     characters: letters,
     character_start_times_seconds: starts,
@@ -95,8 +96,9 @@ export function align(b, a, duration) {
       "Invalid character timing " + b.id + " " + i,
     );
   }
+  let needsReview = false;
   let cursor = 0;
-  const words = mapping(b).map(({ word, spoken }) => {
+  let words = mapping(b).map(({ word, spoken }) => {
     const start = starts[cursor];
     cursor += [...spoken].length;
     let end = ends[cursor - 1];
@@ -106,9 +108,18 @@ export function align(b, a, duration) {
       corrections.push({ word, raw: end, end: duration });
       end = duration;
     }
+    // A reviewed alignment can recover a terminal word lost to the duration
+    // clamp. The original text, character order and 125 ms limit still apply.
+    if (start >= end && start >= duration && cursor === letters.length + 1 &&
+        b.wordTiming && audioHash) {
+      needsReview = true;
+      return { word, start, end };
+    }
     ensure(start < end, "Empty word: " + word);
     return { word, start, end };
   });
+  if (needsReview)
+    words = alignedWords(b, { hash: audioHash, duration, words });
   ensure(duration - words.at(-1).end < 2, "Unexplained tail " + b.id);
   return { duration, words, corrections };
 }
@@ -306,7 +317,7 @@ export function inventory(c, voice, blocks, decode = pcm) {
     const track = decode(audio);
     ensure(track.length > 0 && track.length % 2 === 0, "Invalid audio");
     for (const b of blocks) {
-      const timing = align(b, r.alignment, track.length / 96000);
+      const timing = align(b, r.alignment, track.length / 96000, sha256(data));
       const meta = { key, hash: sha256(data), ...timing };
       const name = "audio/" + b.id + ".json";
       if (hash(c.maybe(c.file(name)) || null) !== hash(meta))

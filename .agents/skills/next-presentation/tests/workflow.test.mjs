@@ -440,6 +440,21 @@ test("many-to-one alignment, punctuation, small boundary fix and truncated audio
   assert.throws(() => align(block, { ...a, characters: [] }, 1), /mismatch/);
   assert.ok(group(r.words).length);
 });
+test("a clipped final time requires reviewed words bound to the recording", () => {
+  const b = { id: "end", display: "Go on.", spoken: "Go on.", pronunciation: {} };
+  const a = alignText(b.spoken);
+  const hash = "a".repeat(64);
+  assert.throws(() => align(b, a, 0.075, hash), /Empty word/);
+  b.wordTiming = { audioHash: hash, words: [["Go", 0, 0.03], ["on.", 0.03, 0.07]] };
+  assert.throws(() => align(b, a, 0.075, "b".repeat(64)), /Stale/);
+  assert.throws(() => align(b, a, 0.01, hash), /truncated/);
+  const result = align(b, a, 0.075, hash);
+  assert.equal(result.words[0].end, 0.03);
+  assert.equal(result.words[1].start, 0.03);
+  b.wordTiming.words[1][1] = 0.02;
+  assert.throws(() => align(b, a, 0.075, hash), /Invalid/);
+});
+
 function mock(t) {
   const a = fixture(t),
     c = start(a.folder, { chat: a.chat() });

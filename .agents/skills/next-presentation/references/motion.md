@@ -4,7 +4,8 @@
 
 Start with a question the learner should be able to answer by watching. When speech describes a mechanism, prefer `art` and demonstrate the change. Show the initial state, trigger the action on a narrated word, let the result settle and preserve stable landmarks. Let one moving object guide attention. A new camera angle, analogy, drawing technique or custom scene is welcome when it explains the concept better.
 
-- In a hook, show the symptom while keeping the cause open. In answers, replay the choice and its consequence. Reuse the same visual model in Review with fewer cues.
+- In a hook, show the symptom while keeping the cause open. In answers, replay the choice and its consequence. In Review, simplify the diagram while retaining each action the narrator still describes.
+- For a write followed by a read, anchor both verbs and set `motion.previewCue` to the write event. Start with the destination empty. Follow the payload out, show receipt, then follow the return while the stored copy remains visible. If the verbs are close, let the first action finish before the return moves. Check the settled result before the next cue.
 - Vary a single condition. Move the VM between hosts and hold the datastore still. Then keep the host fixed and transfer the files. Show a restart after a failure differently from a live move.
 - Show the disk expanding while the volume stays at its original size. Label the gap. Wait until the answer to demonstrate the partition and file system changes.
 - For code, trace a value from an instruction to the changed output. For scheduling, eliminate ineligible destinations before indicating the selected node. Respect the source's actual sequence and uncertainty.
@@ -61,6 +62,8 @@ Each object source defines a local `function makeObject(...)` with parameters an
 | `reveal(seconds, start, count, gap, duration)` | Progress for each successive element |
 
 ## Review the result
+
+Inspect `motion.writeRead` in estimate, compose and delivery. It flags the first explicit write/save followed by read/reopen in an illustrated explanation, answer or review. A nonempty `missing` list calls for checking the narration against the planned event anchors. Resolve omissions or document intentional alternate cues. This English wording check is advisory. Inspect both directions in the rendered sequence even when the list is empty. Marked review scenes have priority among marked previews.
 
 `W preview` returns up to three local clips, each up to three seconds with cached audio at 10 fps. They prioritize marked scenes and sample around the selected preview event or the first planned cue by default. Spare slots cover later actions. Inspect the action, stable objects, caption clearance and timing. For another moment inspect the final 30 fps video. If playback is unavailable, compare frames before, during and after the cue and report any unchecked audio or motion.
 

@@ -73,7 +73,10 @@ export async function prepare(c, command, expected, retry = false) {
   if (command === "estimate") {
     if (c.record.stage !== "delivered" || inv.summary.calls)
       stage(c, "authored", { inputs: a.fingerprint });
-    return { ...inv.summary, motion: motionPlan(a.storyboard.scenes) };
+    return {
+      ...inv.summary,
+      motion: motionPlan(a.storyboard.scenes, a.script.blocks),
+    };
   }
   if (command === "narrate" && inv.summary.calls) {
     ensure(

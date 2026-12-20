@@ -11,11 +11,78 @@ import { library } from "../scripts/library.mjs";
 import { authored } from "../scripts/author.mjs";
 import { produce } from "../scripts/production.mjs";
 import { compose } from "../scripts/timeline.mjs";
-import { media, root, inspect } from "../scripts/media.mjs";
+import { draw, media, root, inspect } from "../scripts/media.mjs";
 import { checklist, html, config } from "./fixture.mjs";
 
 process.chdir(root);
 delete process.env.ELEVENLABS_API_KEY;
+test("comparison headings share a row and each wrapped line is centered", async (t) => {
+  const cache = fs.mkdtempSync(path.join(lib.root, "comparison-"));
+  t.after(() => fs.rmSync(cache, { recursive: true, force: true }));
+  const scene = {
+    id: "compare",
+    kind: "explain",
+    layout: "compare",
+    title: "Storage",
+    start: 0,
+    speechEnd: 2,
+    end: 2,
+    events: [{ time: 1, focus: 2 }],
+    lines: [
+      "Plan · One site",
+      "Plan · Four verified storage pools",
+      "Plan · Local disk",
+      "Plan · Tasks and maintenance mode",
+    ],
+  };
+  const data = {
+    frames: 60,
+    scenes: [scene],
+    course: "Test",
+    id: "01",
+    fonts: [],
+    groups: [],
+  };
+  await draw({ data, cache, frames: [30] });
+  // Measure visible ink in a real frame at the focus transition. Ignore the grid
+  // and dividers. Number, underline, heading and value each occupy separate bands.
+  const pixels = media(
+    "-i",
+    path.join(cache, "30.jpg"),
+    "-vf",
+    "format=gray",
+    "-f",
+    "rawvideo",
+    "-",
+  ).stdout;
+  const columns = [330, 750, 1170, 1590].map((center) => {
+    const bands = [];
+    for (let y = 300; y < 810; y++) {
+      for (let x = center - 204; x < center + 204; x++) {
+        if (pixels[y * 1920 + x] < 135) continue;
+        if (!bands.length || y > bands.at(-1).bottom + 2)
+          bands.push({ top: y, left: x, right: x });
+        const band = bands.at(-1);
+        band.bottom = y;
+        band.left = Math.min(band.left, x);
+        band.right = Math.max(band.right, x);
+      }
+    }
+    for (const band of bands)
+      assert.ok(
+        Math.abs((band.left + band.right) / 2 - center) < 9,
+        JSON.stringify(band),
+      );
+    return bands;
+  });
+  assert.deepEqual(
+    columns.map((bands) => bands.length),
+    [4, 5, 4, 5],
+  );
+  for (const bands of columns)
+    assert.ok(Math.abs(bands[2].top - columns[0][2].top) <= 1);
+});
+
 test("offline synthetic cut, simulated end screen, promotion and URL-only revision", async (t) => {
   const folder = fs.mkdtempSync(path.join(lib.root, "synthetic-video-"));
   const chat = randomUUID();

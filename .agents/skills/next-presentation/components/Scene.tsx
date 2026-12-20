@@ -83,6 +83,7 @@ export function Scene({ scene: s, data: d, t }: Props) {
     cover = s.layout === "title",
     thumb = s.layout === "thumbnail";
   const lines: string[] = s.lines;
+  const comparison = s.layout === "compare";
   const holdEnd = s.turn?.start ?? s.end;
   const pause =
     t >= s.speechEnd && t < holdEnd && holdEnd - s.speechEnd >= 3 && !end;
@@ -312,8 +313,12 @@ export function Scene({ scene: s, data: d, t }: Props) {
                 left: 120,
                 right: 120,
                 height: 536,
-                display: "flex",
-                alignItems: "center",
+                display: comparison ? "grid" : "flex",
+                gridTemplateColumns: comparison
+                  ? `repeat(${lines.length}, minmax(0, 1fr))`
+                  : undefined,
+                alignContent: "center",
+                alignItems: comparison ? "stretch" : "center",
                 justifyContent: "center",
               }}
             >
@@ -326,13 +331,30 @@ export function Scene({ scene: s, data: d, t }: Props) {
                     <React.Fragment key={i}>
                       <div
                         style={{
-                          display: "flex",
-                          alignItems: "center",
-                          flexDirection: "column",
-                          justifyContent: "center",
-                          flex: 1,
                           minWidth: 0,
-                          transform: "translateY(" + move(i) + "px)",
+                          textAlign: "center",
+                          ...(comparison
+                            ? {
+                                // Share rows so a wrapped value cannot shift its heading.
+                                display: "grid",
+                                gridRow: "1 / span 3",
+                                gridTemplateRows: "subgrid",
+                                justifyItems: "center",
+                                paddingInline: 18,
+                                borderLeft: i
+                                  ? "2px solid color-mix(in srgb, " +
+                                    p.muted +
+                                    " 25%, transparent)"
+                                  : undefined,
+                              }
+                            : {
+                                display: "flex",
+                                alignItems: "center",
+                                flexDirection: "column",
+                                justifyContent: "center",
+                                flex: 1,
+                                transform: "translateY(" + move(i) + "px)",
+                              }),
                         }}
                       >
                         {s.layout === "flow" ? (
@@ -358,6 +380,7 @@ export function Scene({ scene: s, data: d, t }: Props) {
                           style={{
                             textAlign: "center",
                             width: "98%",
+                            textWrap: "balance",
                             fontWeight: 640,
                             fontSize: lines.length > 3 ? 38 : 48,
                             lineHeight: 1.17,
@@ -370,7 +393,10 @@ export function Scene({ scene: s, data: d, t }: Props) {
                           <div
                             data-fit=""
                             style={{
-                              fontSize: 42,
+                              width: "100%",
+                              textWrap: "balance",
+                              fontSize:
+                                comparison && lines.length >= 4 ? 40 : 42,
                               marginTop: 19,
                               fontWeight: 560,
                               color: c,
@@ -380,26 +406,16 @@ export function Scene({ scene: s, data: d, t }: Props) {
                           </div>
                         )}
                       </div>
-                      {i < lines.length - 1 &&
-                        (s.layout === "flow" ? (
-                          <div
-                            style={{
-                              fontSize: 82,
-                              color: focus > i ? p.mint : p.focus,
-                            }}
-                          >
-                            →
-                          </div>
-                        ) : (
-                          <div
-                            style={{
-                              background: p.muted,
-                              opacity: 0.25,
-                              height: 220,
-                              width: 2,
-                            }}
-                          />
-                        ))}
+                      {i < lines.length - 1 && s.layout === "flow" && (
+                        <div
+                          style={{
+                            fontSize: 82,
+                            color: focus > i ? p.mint : p.focus,
+                          }}
+                        >
+                          →
+                        </div>
+                      )}
                     </React.Fragment>
                   );
                 })

@@ -25,6 +25,7 @@ The [versioned factory](../animations/visual-v1.mjs) exposes functions in diagra
 | [Virtualization layers](../animations/examples/layers.js) | [host](../animations/examples/host.js) | Introduce the hypervisor, then each of two virtual machines. Leave 1.1 s per entrance. |
 | [Compute migration](../animations/examples/compute.js) | [host](../animations/examples/host.js) | With one cue, move the VM. With two, stream memory blocks from the first cue until the second, then move the VM over 1.65 s. Keep the disk stack fixed. |
 | [Download](../animations/examples/download.js) | Empty array | Start and finish the transfer. Keep the source, follow the blocks, build the receiving file as they arrive and leave it whole. |
+| [Write and read back](../animations/examples/write-read.js) | Empty array | Use two ordered motion cues for write and read. Allow at least 2.6 seconds after write and 1.4 after read. Retain the stored file as the payload returns. |
 
 Use a new ID when adapting an existing course example.
 

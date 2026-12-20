@@ -25,6 +25,8 @@ Check the private workspace.json before authoring. An optional questionClock nam
 
 ## Teaching and visual direction
 
+Use the built-in `compare` layout for side-by-side labels and values. It centers each line and aligns numbers, headings and descriptions across columns. Check the longest value beside the shortest at phone scale, including a focus change. Shorten or split crowded text before drawing custom columns.
+
 Mark a new `chapter` only at a real topic change. Before each new chapter, including Review, the renderer finishes the spoken block and its pause, turns the page in 0.4 seconds and holds the fully visible title for 1.2–2.6 seconds. The hold grows with word count and the length of technical terms. Aim for seven words or fewer. Shorten a heading if it is hard to read within the hold. Leave the opening and end screen free of extra chapter markers. Reserve long pauses for recall. Avoid marking an answer as a new chapter while a question is pending.
 
 The default `chapterTurns` in brand/identity.json is `"sound"` with a soft paper sweep, followed by a quiet title hold. Use `"silent"` for the same timing with no effect or `"off"` for the original cuts. The title uses the course fonts and palette. Do not add spoken filler or duplicate the turn in the script.

@@ -232,7 +232,7 @@ export async function deliver(
     saved.videoHash === videoHash &&
     saved.renderKey === renderKey
       ? saved
-      : { ...auditMotion(out, d), videoHash, renderKey };
+      : { ...auditMotion(out, d, a.script.blocks), videoHash, renderKey };
   c.write("motion-review.json", motion);
   const motionSummary = {
     ...motion.plan,

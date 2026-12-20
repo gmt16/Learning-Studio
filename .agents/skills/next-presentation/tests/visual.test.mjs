@@ -88,6 +88,47 @@ test("SVG helpers are optional, version checked and available in object scope", 
   assert.doesNotMatch(halfway, /NaN|undefined/);
 });
 
+test("write arrives before read-back, even with adjacent cues and backward seeks", () => {
+  const script = fs.readFileSync(
+    new URL("../animations/examples/write-read.js", import.meta.url),
+    "utf8",
+  );
+  const window = {},
+    node = {};
+  const source = bundleAnimation(
+    { path: "write-read.js", visual: "studio-v1" },
+    [],
+    config.palette,
+    () => script,
+  );
+  runInNewContext(source.toString(), { window });
+  const scene = {
+    title: "Storage",
+    start: 10,
+    events: [11, 12, 12.48].map((time) => ({ time })),
+    motion: { cues: [1, 2] },
+  };
+  const draw = window.makeArt({ querySelector: () => node }, { scene });
+  const sample = (time) => {
+    draw(time);
+    return node.innerHTML;
+  };
+  const position = (time, y) =>
+    Number(
+      sample(time).match(new RegExp("translate\\(([0-9.]+) " + y + "\\)"))[1],
+    );
+  const outbound = sample(2.5);
+  assert.ok(position(2.25, 451) < position(2.75, 451));
+  assert.doesNotMatch(outbound, /Read back/);
+  assert.match(sample(3.19), /translate\(1590 520\) scale\(1\)" opacity="1"/);
+  assert.ok(position(3.45, 601) > position(4, 601));
+  const done = sample(5);
+  for (const x of [330, 1590])
+    assert.ok(done.includes("translate(" + x + ' 520) scale(1)" opacity="1"'));
+  assert.doesNotMatch(sample(0), /opacity="1"/);
+  assert.equal(sample(2.5), outbound);
+});
+
 test("layered compute and transfer examples preserve endpoints across seeks", () => {
   const read = (e) =>
     fs.readFileSync(
