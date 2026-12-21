@@ -16,7 +16,7 @@ Use ELEVENLABS_API_KEY only for the private voice process. If Windows did not in
 
 ## Optional cleanup after delivery
 
-Use the same course, lesson, checklist and original chat as the delivery. A cleanup request or reply goes directly to these commands. Skip `start` and production. For example, from the library root in the original chat, preview with
+In any chat, specify the delivered lesson by course and lesson ID or by HTML path. Keep the same checklist. A cleanup request or reply goes directly to these commands. Skip `start` and production. From the library root, preview with
 
 ```sh
 node .agents/skills/next-presentation/scripts/workflow.mjs cleanup "My Course" 01.02 --dry-run
@@ -34,12 +34,12 @@ The sample and composition scan decoded speech for isolated 70–105 ms bursts w
 
 ## Recover
 
-Resume in the same chat. Preserve live lock files. Check the process and owner before removing any abandoned lock. Keep ledger, response, state and promotion records. Check the old and new hashes before recovering a promotion interruption. Restore the prior package from the recorded backup if promotion never completed. Re-run deliver against current inputs.
+Resume in any chat using the lesson ID or HTML path. Preserve live lock files. Check the process and owner before removing any abandoned lock. Keep ledger, response, state and promotion records. Check the old and new hashes before recovering a promotion interruption. Restore the prior package from the recorded backup if promotion never completed. Re-run deliver against current inputs.
 
 An interrupted paid request without a saved response blocks spending, including changed requests. Inspect the ledger and provider history, request ID and quota delta. Never reset the ledger, alter text to force a retry, or assume a missing file means zero cost. Restore the exact response from backup when available.
 
-If no response can be recovered, wait for provider confirmation. In the lesson directory write resolution.json with the original ledger `key` and exact attempt timestamp `at`, a nonempty `evidence` summary without secrets, `outcome` and numeric `cost`. Use `not_processed` with zero credits only when confirmed, or `charged_no_audio` with the confirmed positive cost if billed. Leave uncertain cases blocked. Run `W reconcile` under the original chat binding. This records the resolution without issuing voice.
+If no response can be recovered, wait for provider confirmation. In the lesson directory write resolution.json with the original ledger `key` and exact attempt timestamp `at`, a nonempty `evidence` summary without secrets, `outcome` and numeric `cost`. Use `not_processed` with zero credits only when confirmed, or `charged_no_audio` with the confirmed positive cost if billed. Leave uncertain cases blocked. Run `W reconcile` for that lesson. This records the resolution without issuing voice.
 
-Run the appropriate estimate again. Show the previous charge, reason, affected blocks and new estimate. Only after explicit authorization for this additional attempt run `W narrate --plan <new-plan> --retry` or `W sample-narrate --plan <new-plan> --retry`. The ledger retains previous attempts and their costs. Never automate retries. Use a different chat only for a different presentation.
+Run the appropriate estimate again. Show the previous charge, reason, affected blocks and new estimate. Only after explicit authorization for this additional attempt run `W narrate --plan <new-plan> --retry` or `W sample-narrate --plan <new-plan> --retry`. The ledger retains previous attempts and their costs. Never automate retries.
 
-Back up the entire course including .work, private sources, identity, notices, ledger, cached audio, and final packages. Preserve the library chat bindings when moving a library. No operational data belongs in the public skill.
+Back up the entire course including .work, private sources, identity, notices, ledger, cached audio, and final packages. Library chat bindings only remember the last lesson selected in each chat. No operational data belongs in the public skill.

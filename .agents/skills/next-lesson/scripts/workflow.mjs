@@ -133,16 +133,28 @@ function summary(state, filename) {
   };
 }
 
-function start(invocation) {
-  const checklist = canonicalChecklist;
-  ensure(typeof invocation === 'string' && invocation.trim(), 'Provide a stable invocation token; reuse it on retries.');
-  const pointer = libraryIO.local('.work/chat-bindings/' + sha256(invocation) + '.json');
+function withSelection(chat, action) {
+  ensure(typeof chat === 'string' && chat.trim(), 'Provide the current stable chat ID.');
+  const pointer = libraryIO.local('.work/chat-bindings/' + sha256(chat) + '.json');
   return libraryIO.locked(pointer + '.lock', () => {
-    if (fs.existsSync(pointer)) {
-      const prior = libraryIO.readJSON(pointer);
-      ensure(prior.checklist === libraryIO.relative(io.checklist), 'This chat already belongs to a lesson in another course.');
-      const filename = locate(prior.id), state = readJSON(filename);
+    const checklist = libraryIO.relative(io.checklist);
+    const prior = fs.existsSync(pointer) ? libraryIO.readJSON(pointer) : undefined;
+    const remembered = prior?.checklist === checklist ? prior.id : undefined;
+    function remember(id, filename) {
+      if (id !== remembered) libraryIO.writeJSON(pointer, { id, checklist, state_path: libraryIO.relative(filename) });
+    }
+    return action(remembered, remember);
+  });
+}
+
+function start(invocation, target) {
+  return withSelection(invocation, (remembered, remember) => {
+    const id = target ?? remembered;
+    if (id !== undefined && id !== '--next') {
+      const filename = locate(id), state = readJSON(filename);
+      ensure(state.id === id, 'Saved lesson ID does not match the selected topic.');
       active(state, true);
+      remember(id, filename);
       if (state.log_path !== lessonLog(state.id)) {
         return mutate(state.id, (current, file) => {
           save(file, current);
@@ -152,7 +164,7 @@ function start(invocation) {
       return { status: 'resumed', ...summary(state, filename) };
     }
     let filename, state;
-    const result = next(local(checklist), selected => {
+    const result = next(io.checklist, selected => {
       const dir = topicDir(selected.id);
       local(selected.html_path);
       ensure(!fs.existsSync(dir) || fs.readdirSync(dir).length === 0, 'Existing topic work requires inspection before reuse; nothing was reserved.');
@@ -164,7 +176,7 @@ function start(invocation) {
         automation: { version: 2, invocation, title: { intended: selected.topic, status: 'pending' } }
       };
       // Journal first: a crash can leave a visible prepared record, never a second selection on retry.
-      libraryIO.writeJSON(pointer, { id: selected.id, checklist: libraryIO.relative(io.checklist), state_path: libraryIO.relative(filename) });
+      remember(selected.id, filename);
       save(filename, state);
     });
     if (result.status !== 'reserved') return result;
@@ -416,15 +428,10 @@ function finish(id) {
 }
 
 function revise(id, chatId) {
-  ensure(typeof chatId === 'string' && chatId.trim(), 'Provide the current stable chat ID.');
-  const pointer = libraryIO.local('.work/chat-bindings/' + sha256(chatId) + '.json');
-  return libraryIO.locked(pointer + '.lock', () => mutate(id, (state, filename) => {
-    if (fs.existsSync(pointer)) {
-      const prior = libraryIO.readJSON(pointer);
-      ensure(prior.id === id && prior.checklist === libraryIO.relative(io.checklist), 'This chat already belongs to another lesson.');
-    }
-    libraryIO.writeJSON(pointer, { id, checklist: libraryIO.relative(io.checklist), state_path: libraryIO.relative(filename) });
+  return withSelection(chatId, (_, remember) => mutate(id, (state, filename) => {
+    ensure(state.id === id, 'Saved lesson ID does not match the selected topic.');
     const { selected, selection_sha256 } = revisionSelection(state);
+    remember(id, filename);
     if (selected.checked) reopen(local(state.checklist), selection_sha256, id);
     state.selection_sha256 = selection_sha256;
     state.topic = selected.topic;
@@ -445,7 +452,7 @@ return { start, status, adopt, record, renderHTML, writeAnki, validate, recordRe
 
 const help = {
   labels: english,
-  start: 'start <stable-chat-id>: one lesson per chat across courses; retries/resumption never select another lesson.',
+  start: 'start <current-chat-id> [<topic-id>|--next]: resume an existing ID in any chat, or reserve the next available topic with --next. Omit the selector on retry to resume the last selection for this checklist.',
   status: 'status <topic-id>: read-only reconciliation of records and actual files. Legacy state requires inspection/adopt.',
   adopt: 'adopt <existing-state-json>: preserves a backup and the original selection hash; reserved topics only; renew full-set validation/review.',
   record: { usage: 'record <topic-id> <event-json>', fields: { kind: 'title | research | html | reconciliation | milestone | interruption', summary: 'English by default; pipe operational events via stdin using -', status: 'title only: succeeded | failed | unavailable', incident: 'research only: {url, error, status, http_status?, impact:none|minor|severe, impact_reason}; preserve resolved incidents', report: 'reconciliation only: project-relative report under .work/<id>; explain why HTML changes do not change cards' } },
@@ -481,7 +488,7 @@ export function main(args) {
   const w = createWorkflow(checklist);
   const commands = { start: w.start, status: w.status, adopt: w.adopt, record: w.record, 'render-html': w.renderHTML, 'write-anki': w.writeAnki, validate: w.validate, 'record-review': w.recordReview, 'prepare-delivery': w.prepareDelivery, complete: w.finish, revise: w.revise };
   const two = ['record', 'render-html', 'write-anki', 'record-review', 'revise'].includes(command);
-  ensure(commands[command] && first && (two ? !!second : !second), 'Invalid arguments. Use help <command>.');
+  ensure(commands[command] && first && (command === 'start' || (two ? !!second : !second)), 'Invalid arguments. Use help <command>.');
   return commands[command](first, second);
 }
 

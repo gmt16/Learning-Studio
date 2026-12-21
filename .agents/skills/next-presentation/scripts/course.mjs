@@ -260,6 +260,20 @@ export function bindingPath(chat) {
   ensure(chat, "Provide a stable chat key");
   return ".work/next-presentation-bindings/" + sha256(chat) + ".json";
 }
+// A chat remembers its last selection. The lesson owns the production state.
+export function lessonSelection(c, id, binding) {
+  ensure(id === undefined || id, "Specify a nonempty lesson ID");
+  ensure(
+    id === undefined || !c.explicit || id === c.explicit,
+    "HTML and lesson ID must agree",
+  );
+  const key = lib.relative(c.io.checklist);
+  const bound = fs.existsSync(lib.local(binding))
+    ? lib.readJSON(binding)
+    : undefined;
+  const remembered = bound?.key === key ? bound.id : undefined;
+  return { key, remembered, target: id ?? c.explicit ?? remembered };
+}
 export function start(
   input,
   { id, checklist, chat = process.env.CODEX_THREAD_ID, revise = false } = {},
@@ -267,25 +281,17 @@ export function start(
   const binding = bindingPath(chat);
   return lib.locked(binding + ".lock", () => {
     const c = open(input, checklist),
-      { io, p, maybe, list, explicit } = c;
-    const key = lib.relative(io.checklist);
-    const bound = fs.existsSync(lib.local(binding)) && lib.readJSON(binding);
-    ensure(!bound || bound.key === key, "Chat already bound to another course");
-    const ids = [id, explicit, bound?.id].filter(Boolean);
-    ensure(new Set(ids).size <= 1, "Chat, HTML and ID must agree");
+      { io, p, maybe, list } = c;
+    const { key, remembered, target } = lessonSelection(c, id, binding);
     return io.locked(p("reservation.lock"), () => {
       const pending = [],
         status = (item) => maybe(p("lessons/" + item.id + "/state.json"));
-      let selected = ids.length
-        ? list.items.find((x) => x.id === ids[0])
+      let selected = target
+        ? list.items.find((x) => x.id === target)
         : undefined;
-      if (!ids.length)
+      if (!target)
         for (const i of list.items) {
           const old = status(i);
-          if (old?.chat === chat) {
-            selected = i;
-            break;
-          }
           if (old) {
             if (old.delivery) {
               try {
@@ -305,7 +311,7 @@ export function start(
           }
           if (i.checked && !selected) selected = i;
         }
-      if (!selected && !ids.length)
+      if (!selected && !target)
         return { status: "all_reserved_or_delivered", pending };
       ensure(selected, "Unknown lesson ID");
       const source = snapshot(c, selected),
@@ -320,10 +326,7 @@ export function start(
             !fs.readdirSync(p(dir)).some((n) => n !== "source.json"),
           "Inspect pre-existing lesson workspace before reserving",
         );
-      ensure(
-        !old || old.chat === chat,
-        "Reserved by another chat. Resume there.",
-      );
+      ensure(!old || old.id === selected.id, "Lesson ID changed");
       ensure(!old || old.checklist === source.checklist, "Checklist changed");
       const previous = maybe(file("source.json"));
       ensure(!old || previous, "Restore the prior source snapshot");
@@ -335,7 +338,12 @@ export function start(
         (old?.delivery &&
           old.stage === "delivered" &&
           brand !== old.delivery.brand);
-      if (stale && !revise)
+      const remember = () => {
+        if (remembered !== selected.id)
+          lib.writeJSON(binding, { key, id: selected.id });
+      };
+      if (stale && !revise) {
+        remember();
         return {
           status: "revision_required",
           id: selected.id,
@@ -347,6 +355,7 @@ export function start(
           title: previous.topic !== source.topic,
           profile: brand !== old?.delivery?.brand,
         };
+      }
       const record = old
         ? state.parse(old)
         : {
@@ -374,7 +383,7 @@ export function start(
       if (!previous || changed || hash(previous) !== hash(source))
         write("source.json", source);
       if (!old || revise) write("state.json", record);
-      if (!bound) lib.writeJSON(binding, { key, id: selected.id });
+      remember();
       const log = (message) => {
         const f = file("log.md");
         io.writeText(

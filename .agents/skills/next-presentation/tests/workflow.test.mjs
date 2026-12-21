@@ -115,8 +115,10 @@ test("automatic, nested HTML, exact selection, reservations and revisions", (t) 
   assert.equal(c.record.id, "intro");
   assert.equal(c.source.next.id, "finish");
   assert.doesNotMatch(c.source.passages[0].text, /throw/);
-  assert.throws(() => start(first, { chat: chat() }), /Reserved/);
-  assert.throws(() => start(last, { chat: owner }), /agree/);
+  const second = chat();
+  assert.deepEqual(start(first, { chat: second }).record, c.record);
+  assert.equal(start(folder, { chat: second }).record.id, "intro");
+  assert.throws(() => start(last, { chat: owner, id: "intro" }), /agree/);
   assert.throws(
     () => start(folder, { chat: chat(), id: "start" }),
     /completed|X/,
@@ -127,6 +129,12 @@ test("automatic, nested HTML, exact selection, reservations and revisions", (t) 
   const b = start(nested, { chat: chat() });
   assert.equal(b.record.id, "finish");
   assert.equal(
+    start(folder, { chat: second, id: "finish" }).record.id,
+    "finish",
+  );
+  assert.equal(start(folder, { chat: second }).record.id, "finish");
+  assert.equal(start(folder, { chat: owner }).record.id, "intro");
+  assert.equal(
     start(folder, { chat: chat() }).status,
     "all_reserved_or_delivered",
   );
@@ -134,7 +142,13 @@ test("automatic, nested HTML, exact selection, reservations and revisions", (t) 
   lib.writeText(first, html.replace("Two", "Three"));
   assert.throws(() => assertCurrent(c), /changed/);
   assert.equal(start(folder, { chat: owner }).status, "revision_required");
-  assert.equal(start(folder, { chat: owner, revise: true }).record.revision, 2);
+  assert.equal(start(first, { chat: second }).status, "revision_required");
+  assert.equal(
+    start(folder, { chat: second, revise: true }).record.revision,
+    2,
+  );
+  assert.equal(start(folder, { chat: owner }).record.revision, 2);
+  assert.deepEqual(c.read("history/1.json").record, c.record);
 });
 test("alternate checklist, repeated IDs, legacy relative path, review mismatch and binding", (t) => {
   const a = fixture(t, "topics.md"),
@@ -152,8 +166,13 @@ test("alternate checklist, repeated IDs, legacy relative path, review mismatch a
   const c = start(dest, { checklist: a.file, chat });
   assert.equal(c.source.path, "Module/custom.html");
   assert.throws(() => assertCurrent(c), /Reconcile/);
-  assert.throws(() => start(b.folder, { chat }), /bound/);
-  assert.equal(start(b.folder, { chat: b.chat() }).record.id, "intro");
+  const other = start(b.folder, { chat });
+  assert.equal(other.record.id, "intro");
+  assert.notEqual(other.summary.workspace, c.summary.workspace);
+  assert.equal(
+    start(a.file, { chat, id: "intro" }).source.path,
+    "Module/custom.html",
+  );
 });
 test("legacy lessons without review pass, unreadable or incomplete reviews block production", (t) => {
   const a = fixture(t);
@@ -265,13 +284,34 @@ function deliveredFixture(t) {
   for (const f of files) lib.writeText(path.join(candidate, f), f);
   promote(c, candidate, {
     path: "Presentations/" + c.source.topic,
+    source: c.source.selectionHash,
+    brand: c.brand,
     hashes: Object.fromEntries(files.map((f) => [f, sha256(f)])),
   });
-  return { ...a, c, chat };
+  return { ...a, c, original: chat };
 }
 
+test("a new chat can remaster a delivered lesson without losing history or audio records", (t) => {
+  const { c, folder, first, chat, original } = deliveredFixture(t);
+  const second = chat();
+  c.write("audio/ledger.json", { existing: true });
+  assert.equal(
+    start(folder, { chat: second, id: "intro" }).record.stage,
+    "delivered",
+  );
+  c.write("run.lock", {});
+  assert.throws(() => start(first, { chat: second, revise: true }), /active/);
+  fs.unlinkSync(c.file("run.lock"));
+  const revised = start(first, { chat: second, revise: true });
+  assert.equal(revised.record.revision, 2);
+  assert.equal(revised.read("history/1.json").record.stage, "delivered");
+  assert.deepEqual(revised.read("audio/ledger.json"), { existing: true });
+  assert.deepEqual(start(folder, { chat: original }).record, revised.record);
+});
+
 test("manual cleanup previews and removes only this lesson's render intermediates", (t) => {
-  const { c, folder, chat } = deliveredFixture(t);
+  const { c, folder, original } = deliveredFixture(t);
+  const second = randomUUID();
   const cache = "scenes/0123456789abcdef/";
   const remove = [
     c.file(cache + "0.jpg"),
@@ -300,7 +340,7 @@ test("manual cleanup previews and removes only this lesson's render intermediate
         folder,
         "intro",
         "--chat",
-        chat,
+        second,
         ...flags,
       ],
       { encoding: "utf8", windowsHide: true },
@@ -327,19 +367,24 @@ test("manual cleanup previews and removes only this lesson's render intermediate
   assert.ok(keep.every((f) => lib.readText(f) === "abc"));
   assert.ok(valid(c, c.record.delivery));
   assert.deepEqual(c.read("state.json"), state);
-  assert.equal(cleanup(folder, { chat, dryRun: false }).files, 0);
+  assert.equal(cleanup(folder, { chat: original, dryRun: false }).files, 0);
 });
 
-test("cleanup refuses unrelated chats, active work and broken packages without changing state", (t) => {
-  const { c, folder, chat, last } = deliveredFixture(t);
+test("cleanup requires a clear lesson and refuses active work and broken packages", (t) => {
+  const { c, folder, original: chat, last } = deliveredFixture(t);
   const frame = c.file("scenes/0123456789abcdef/0.jpg");
   lib.writeText(frame, "frame");
   const run = () => cleanup(folder, { chat, dryRun: false });
   const other = randomUUID();
-  assert.throws(() => cleanup(folder, { chat: other }), /original/);
+  assert.throws(() => cleanup(folder, { chat: other }), /lesson ID/);
+  assert.throws(() => cleanup(folder, { chat, id: "" }), /lesson ID/);
+  assert.equal(cleanup(c.io.local(c.source.path), { chat: other }).id, "intro");
   assert.ok(!fs.existsSync(c.p("lessons/finish")));
-  assert.throws(() => cleanup(last, { chat }), /agree/);
-  assert.throws(() => cleanup(folder, { chat, id: "finish" }), /agree/);
+  assert.throws(() => cleanup(last, { chat, id: "intro" }), /agree/);
+  assert.throws(
+    () => cleanup(folder, { chat, id: "finish" }),
+    /completed delivery/,
+  );
   for (const name of ["run.lock", "promotion.json"]) {
     c.write(name, {});
     assert.throws(run, /active|completed delivery/);

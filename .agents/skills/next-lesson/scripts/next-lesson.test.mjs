@@ -72,13 +72,23 @@ test('duplicate IDs, invalid states, unsafe module names and filename collisions
   }
 });
 
-test('one chat remains bound to one lesson, even after completion and across courses', async t => {
+test('chat selection follows explicit lessons across courses without changing completion', async t => {
   const f = await fixture(t), a = f.course('Statistics'), b = f.course('Physics');
   build(a); review(a); assert.equal(a.api.finish('1.1').status, 'marked_complete');
   assert.equal(a.api.start('chat-one').id, '1.1');
-  assert.throws(() => b.api.start('chat-one'), /another course/);
-  assert.equal(a.api.start('another-chat').id, '1.2');
-  assert.equal(b.api.start('physics-chat').id, '1.1');
+  const start = async (...args) => JSON.parse((await exec(process.execPath, [f.cli, a.checklist, 'start', ...args])).stdout);
+  assert.equal((await start('chat-one', '--next')).id, '1.2');
+  assert.equal(a.api.start('chat-one').id, '1.2');
+  assert.equal((await start('other', '1.2')).status, 'resumed');
+  assert.equal(a.api.start('other').id, '1.2');
+  assert.equal(a.api.start('other', '1.1').current_stage, 'completed');
+  assert.throws(() => a.api.start('other', 'missing'), /missing/);
+  assert.equal(a.api.start('other').id, '1.1');
+  assert.equal(b.api.start('chat-one').status, 'reserved');
+  assert.equal(a.api.start('chat-one', '1.2').id, '1.2');
+  assert.equal(a.api.start('chat-one', '--next').status, 'all_reserved_or_complete');
+  assert.equal(a.api.start('chat-one').id, '1.2');
+  assert.match(fs.readFileSync(a.checklist, 'utf8'), /\[X\] 1\.1/);
 });
 
 test('courses with identical IDs isolate HTML, TXT, state and log', async t => {
@@ -135,7 +145,10 @@ test('new research findings invalidate stale review; malformed incidents are rej
 
 test('revision reopens the same lesson and needs current validation before completing', async t => {
   const f = await fixture(t), a = f.course('Statistics'); build(a); review(a); a.api.finish('1.1');
-  a.api.revise('1.1', 'chat-one'); assert(fs.readFileSync(a.checklist, 'utf8').includes('[O] 1.1'));
+  assert.equal(a.api.start('other').id, '1.2');
+  a.api.revise('1.1', 'other'); assert(fs.readFileSync(a.checklist, 'utf8').includes('[O] 1.1'));
+  assert.equal(a.api.start('other').id, '1.1');
+  assert.equal(a.api.start('chat-one').current_stage, 'revising');
   assert.throws(() => a.api.finish('1.1'), /review|validation/);
   review(a); a.api.finish('1.1');
   assert.equal(a.api.start('chat-one').id, '1.1');

@@ -49,4 +49,4 @@ The path argument resolves from the library. Validation is read-only and uses ne
 
 Deliver the checklist link, chosen directory, module/lesson counts, core/supplementary counts, source/version baseline, and a brief validation result distinguishing structural checks from content review. Mention assumptions, exclusions, source failures and limitations when they affect use or coverage; keep process reporting in the delivery message. If essential evidence is missing, report the blocker and any saved draft as incomplete instead of calling it ready.
 
-For a ready checklist, provide `$next-lesson "<course-folder>/checklist.md"` and tell the user to start a new chat for the first lesson. End after checklist delivery; no additional confirmation is needed to create the requested course.
+For a ready checklist, provide `$next-lesson "<course-folder>/checklist.md"` and mention that a new chat for the first lesson is optional. End after checklist delivery; no additional confirmation is needed to create the requested course.

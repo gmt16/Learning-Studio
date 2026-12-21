@@ -31,7 +31,11 @@ export function createWorkflow(course) {
   function saveBank(bank){bank.revision=(bank.revision??0)+1;io.writeText(inventory,inventoryMarkdown(bank));}
   function emptyBank(){return {schema:1,course:io.relative(io.checklist),revision:0,sequence:0,checklistHash:null,lessons:[],settings:null,questions:[],runs:[],exams:[]};}
   function statePath(id){ensure(/^exam-\d{3,}$/.test(id),'Use the reserved exam ID.');return `.work/exams/${id}/state.json`;}
-  function state(id){return io.readJSON(statePath(id));}
+  function state(id){
+    const saved=io.readJSON(statePath(id));
+    ensure(saved.id===id,'Saved exam ID does not match the requested exam.');
+    return saved;
+  }
   function saveState(s){io.writeJSON(statePath(s.id),s);return s;}
   const short=s=>({id:s.id,revision:s.revision,stage:s.stage,htmlPath:s.htmlPath,manifestPath:s.manifestPath,sha256:s.htmlHash,reused:s.snapshot?.reused,reuseReason:s.snapshot?.reuseReason,warnings:s.snapshot?.warnings,composition:s.snapshot?.composition,distribution:s.snapshot?.distribution,typeDistribution:s.snapshot?.typeDistribution,questionIds:s.snapshot?.questionIds});
   function writeOnce(file,content){
@@ -122,23 +126,44 @@ export function createWorkflow(course) {
   const confirm=input=>alignmentAction('confirm',input);
   const configure=input=>alignmentAction('configure',input);
   const migrate=input=>alignmentAction('migrate',input);
-  function start(chat){
-    ready();ensure(text(chat),'Provide one stable chat key and reuse it.');
-    if(!exists(inventory))sync();
+  function withSelection(chat,action){
+    ensure(text(chat),'Provide the current stable chat key.');
     return libraryIO.locked('.work/exam-bindings.lock',()=>locked(()=>{
-      const file='.work/exam-bindings.json',index=fs.existsSync(libraryIO.local(file))?libraryIO.readJSON(file):{},key=sha256(chat),courseKey=libraryIO.relative(io.checklist);
-      const bank=readBank();assertFresh(bank);
-      let binding=index[key];
-      if(binding)ensure(binding.course===courseKey,'This chat is already bound to another course/exam. Start a new chat.');
-      else {
-        const number=1+Math.max(0,...Object.values(index).filter(b=>b.course===courseKey).map(b=>Number(b.id.slice(5))),...bank.runs.map(r=>Number(r.id.slice(5))));
-        binding={course:courseKey,id:'exam-'+String(number).padStart(3,'0')};index[key]=binding;libraryIO.writeJSON(file,index);
+      const file='.work/exam-bindings.json',index=fs.existsSync(libraryIO.local(file))?libraryIO.readJSON(file):{};
+      const key=sha256(chat),course=libraryIO.relative(io.checklist);
+      const remembered=index[key]?.course===course?index[key].id:undefined;
+      function remember(id){
+        if(id===remembered)return;
+        index[key]={course,id};
+        libraryIO.writeJSON(file,index);
       }
-      if(exists(statePath(binding.id))){const existing=state(binding.id);ensure(existing.chat===key,'Exam binding conflicts with saved state.');if(!bank.runs.some(r=>r.id===binding.id)){bank.runs.push({id:binding.id,chat:key});saveBank(bank);}return short(existing);}
-      ensure(!bank.runs.some(r=>r.id===binding.id),'Exam state missing; recover existing records instead of creating another exam.');
-      const s={id:binding.id,revision:1,chat:key,stage:'reserved'};
-      saveState(s);bank.runs.push({id:s.id,chat:key});saveBank(bank);return short(s);
+      return action({key,course,index,remembered,remember});
     }));
+  }
+  function start(chat,target){
+    ready();ensure(text(chat),'Provide the current stable chat key.');
+    if(!exists(inventory))sync();
+    return withSelection(chat,({key,course,index,remembered,remember})=>{
+      const bank=readBank();assertFresh(bank);
+      let id=target??remembered;
+      if(id===undefined||id==='--next'){
+        const number=1+Math.max(0,...Object.values(index).filter(b=>b.course===course).map(b=>Number(b.id.slice(5))),...bank.runs.map(r=>Number(r.id.slice(5))));
+        id='exam-'+String(number).padStart(3,'0');
+        ensure(!exists(statePath(id)),'Existing exam state requires recovery before reserving another exam.');
+      }
+      const run=bank.runs.find(r=>r.id===id);
+      if(exists(statePath(id))){
+        const existing=state(id);
+        if(!run){bank.runs.push({id,chat:existing.chat});saveBank(bank);}
+        remember(id);
+        return short(existing);
+      }
+      ensure(!run && (target===undefined || target==='--next'),'Exam state missing. Check the exam ID or recover its records.');
+      // Remember the reservation first so an interrupted start can retry the same ID.
+      remember(id);
+      const s={id,revision:1,chat:key,stage:'reserved'};
+      saveState(s);bank.runs.push({id,chat:key});saveBank(bank);return short(s);
+    });
   }
   function plan(id,override){return locked(()=>{
     const s=state(id);if(s.stage==='published')return short(s);
@@ -192,16 +217,29 @@ export function createWorkflow(course) {
     const artifacts=[{path:s.htmlPath,content:io.readText(s.draftPath)},{path:s.manifestPath,content:manifest}].map(a=>({...a,sha256:sha256(a.content)}));
     io.writeJSON(journal,{beforeHash:io.digest(inventory),afterMarkdown:inventoryMarkdown(bank),artifacts,state:s});recover();return {...short(s),htmlPath:io.local(s.htmlPath),inventoryPath:io.local(inventory)};
   });}
-  function revise(id,chat){return locked(()=>{const s=state(id);ensure(s.chat===sha256(chat),'Use the original exam chat.');if(s.stage!=='published')return short(s);ready();s.previous={settings:s.snapshot.settings,questionIds:s.snapshot.questionIds};s.revision++;s.stage='reserved';delete s.snapshot;delete s.contentReview;delete s.htmlHash;delete s.draftPath;saveState(s);return short(s);});}
+  function revise(id,chat){
+    return withSelection(chat,({remember})=>{
+      const s=state(id);
+      if(s.stage==='published'){
+        ready();
+        s.previous={settings:s.snapshot.settings,questionIds:s.snapshot.questionIds};
+        s.revision++;s.stage='reserved';
+        delete s.snapshot;delete s.contentReview;delete s.htmlHash;delete s.draftPath;
+        saveState(s);
+      }
+      remember(id);
+      return short(s);
+    });
+  }
   function status(id){return locked(()=>{const s=state(id);return {...short(s),inventoryHash:s.inventoryHash,draftPath:s.draftPath,contentReview:s.contentReview};});}
   return {inspect,preview,sync,pending,manual,review,alignment,align,simulate,confirm,migrate,configure,start,plan,render,validate,recordReview,publish,revise,status,io};
 }
 
 export function main(args){
-  if(!args.length || ['help','--help'].includes(args[0]))return {usage:'node workflow.mjs "<course-directory>" <command> [arguments]',commands:{preview:'Read-only coverage, including unreviewed items',inspect:'Read-only course readiness and checklist context',sync:'Create/reconcile inventory after checking course completion',start:'<stable-chat-key> Reserve or resume exactly one exam',pending:'[lesson-id] Export questions, original text and current reviews',import:'<json> Complete manual extraction for an unsupported lesson',review:'<json> Apply question content reviews',alignment:'Show saved decisions, missing rounds, supply and token',align:'<json> Save partial decisions',simulate:'<json> Forecast without usage',confirm:'<json> Activate validated profile',migrate:'<json> Import existing settings',configure:'<json> Legacy fixed settings',plan:'<exam-id> [override-json] Deterministic selection; no usage counted',render:'<exam-id> Render a draft',validate:'<exam-id> Validate exact HTML and input freshness','record-review':'<exam-id> <json> Record content/distribution/interface evidence',publish:'<exam-id> Commit HTML, manifest and usage atomically with recovery',status:'<exam-id> Resume context',revise:'<exam-id> <original-chat-key> Create a preserved revision of the same exam',labels:'Print all en-US UI labels for explicit translation'},schema:'Read ../references/workflow.md for JSON contracts.'};
+  if(!args.length || ['help','--help'].includes(args[0]))return {usage:'node workflow.mjs "<course-directory>" <command> [arguments]',commands:{preview:'Read-only coverage, including unreviewed items',inspect:'Read-only course readiness and checklist context',sync:'Create/reconcile inventory after checking course completion',start:'<current-chat-key> [<exam-id>|--next] Resume an exam in any chat. Use --next once for a new exam.',pending:'[lesson-id] Export questions, original text and current reviews',import:'<json> Complete manual extraction for an unsupported lesson',review:'<json> Apply question content reviews',alignment:'Show saved decisions, missing rounds, supply and token',align:'<json> Save partial decisions',simulate:'<json> Forecast without usage',confirm:'<json> Activate validated profile',migrate:'<json> Import existing settings',configure:'<json> Legacy fixed settings',plan:'<exam-id> [override-json] Deterministic selection; no usage counted',render:'<exam-id> Render a draft',validate:'<exam-id> Validate exact HTML and input freshness','record-review':'<exam-id> <json> Record content/distribution/interface evidence',publish:'<exam-id> Commit HTML, manifest and usage atomically with recovery',status:'<exam-id> Resume context',revise:'<exam-id> <current-chat-key> Create a preserved revision of the same exam',labels:'Print all en-US UI labels for explicit translation'},schema:'Read ../references/workflow.md for JSON contracts.'};
   const [course,command,a,b,...extra]=args;ensure(!extra.length,'Too many arguments.');if(command==='labels')return labels;
   const api=createWorkflow(course),json=file=>api.io.readJSON(file);
-  const methods={preview:()=>api.preview(),inspect:()=>api.inspect(),sync:()=>api.sync(),start:()=>api.start(a),pending:()=>api.pending(a),import:()=>api.manual(json(a)),review:()=>api.review(json(a)),alignment:()=>api.alignment(),align:()=>api.align(json(a)),simulate:()=>api.simulate(json(a)),confirm:()=>api.confirm(json(a)),migrate:()=>api.migrate(json(a)),configure:()=>api.configure(json(a)),plan:()=>api.plan(a,b?json(b):undefined),render:()=>api.render(a),validate:()=>api.validate(a),'record-review':()=>api.recordReview(a,json(b)),publish:()=>api.publish(a),status:()=>api.status(a),revise:()=>api.revise(a,b)};
+  const methods={preview:()=>api.preview(),inspect:()=>api.inspect(),sync:()=>api.sync(),start:()=>api.start(a,b),pending:()=>api.pending(a),import:()=>api.manual(json(a)),review:()=>api.review(json(a)),alignment:()=>api.alignment(),align:()=>api.align(json(a)),simulate:()=>api.simulate(json(a)),confirm:()=>api.confirm(json(a)),migrate:()=>api.migrate(json(a)),configure:()=>api.configure(json(a)),plan:()=>api.plan(a,b?json(b):undefined),render:()=>api.render(a),validate:()=>api.validate(a),'record-review':()=>api.recordReview(a,json(b)),publish:()=>api.publish(a),status:()=>api.status(a),revise:()=>api.revise(a,b)};
   ensure(methods[command],'Unknown command. Use help.');return methods[command]();
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){

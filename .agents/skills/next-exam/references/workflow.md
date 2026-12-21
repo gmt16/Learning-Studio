@@ -16,15 +16,15 @@ Use `node <skill-dir>/scripts/workflow.mjs help` for the command list. Commands 
   .work/exams/alignment.json        # Confirmed decisions and checklist baseline
   .work/exams/alignment.draft.json  # Resumable partial answers
   .work/exams/plan.json             # Disposable future sets, never usage
-  .work/exams/exam-001/state.json    # Chat continuity, selected snapshot and review hashes
+  .work/exams/exam-001/state.json    # Exam state, selected snapshot and review hashes
   .work/exams/exam-001/r1/draft.html
   .work/exams/extractions/           # Only when manual extraction is needed
   .work/exams/publication.json       # Exists only during an unfinished commit
 ```
 
-The library's `.work/exam-bindings.json` maps stable chat keys to one course/exam. Locks serialize short mutations; do not delete a live lock. Original lesson files, checklist checkboxes, other courses and previously published files are preserved. `inventory.md` is both the persisted database and its readable index; use commands, not edits to the derived table. Unknown existing formats fail rather than being overwritten. Do not delete an inventory to force a fresh bank.
+The library's `.work/exam-bindings.json` remembers each chat's most recent course and exam. Multiple chats can select the same exam. Locks serialize short mutations; do not delete a live lock. Original lesson files, checklist checkboxes, other courses and previously published files are preserved. `inventory.md` is both the persisted database and its readable index; use commands, not edits to the derived table. Unknown existing formats fail rather than being overwritten. Do not delete an inventory to force a fresh bank.
 
-Run `inspect` before mutations. Use `preview` for an in-memory supply check without writing files. Run `sync` before starting new work. `start <chat>` reserves/resumes; `sync` refreshes. `pending [lesson-id]` returns all current questions for that lesson, including existing reviews, so it can also be used for revisions. For a fresh bank, unresolved entries have no `review`.
+Run `inspect` before mutations. Use `preview` for an in-memory supply check without writing files. Run `sync` before starting new work. `start <chat>` resumes the last selection when the course matches or reserves an exam otherwise. `start <chat> <exam-id>` selects an existing exam from any chat. Use `start <chat> --next` once per explicit request for a new exam. Retry without `--next`. `pending [lesson-id]` returns all current questions for that lesson, including existing reviews, so it can also be used for revisions. For a fresh bank, unresolved entries have no `review`.
 
 ## Question review input
 
@@ -119,7 +119,7 @@ The JSON input for each operation below uses the latest token and checklistHash.
 }
 ```
 
-- `align <json>` saves partial answers and returns a new token. No chat reservation is needed to save preferences. `simulate <json>` checks a proposal without recording usage. With no patch or draft, it forecasts the remaining series. Set restart to true in the input to simulate a new cycle. `confirm <json>` checks the solution again and activates the profile under the course lock. With a complete draft pass only the two concurrency fields to simulate and confirm. The legacy `configure` API remains for fixed settings callers.
+- `align <json>` saves partial answers and returns a new token. Preferences can be saved before reserving an exam. `simulate <json>` checks a proposal without recording usage. With no patch or draft, it forecasts the remaining series. Set restart to true in the input to simulate a new cycle. `confirm <json>` checks the solution again and activates the profile under the course lock. With a complete draft pass only the two concurrency fields to simulate and confirm. The legacy `configure` API remains for fixed settings callers.
 - `migrate <json>` imports existing preferences or the latest original publication's manifest if the profile is absent. Supply any documented additions in settings.policy and their origins. The import preserves compatible remaining forms in the plan cache. Old fixed profiles default to one exam, nearest 5/1/1/1 mix and fresh-first reuse. Old rotations retain exact answer counts. If old forms no longer fit, use a reviewed proposal instead. Pending reviews block selection. Never edit published manifests. Invalid profile files are preserved for diagnosis.
 - `plan <id> [override-json]` reads the profile and returns IDs, distribution, composition, reuse and warnings. An optional versioned settings patch applies to this exam alone. Corrections use frozen settings, order and IDs. The manifest of each publication retains the effective settings and the confirmed profile for recovery. HTML includes only the current exam. Publication advances the series once per ID. Rebuild missing or stale plans from inventory history.
 - Goal is course, certification or review. Supply relative weights, or min/max percentages for every domain. Equal coverage uses one entry per module with matching IDs and equal weight. Reviewed domain IDs must match the chosen mapping. Fixed targets use largest remainders. Ranges use feasible integers. A zero upper bound excludes the domain.
@@ -149,7 +149,7 @@ Run `render <id>`, then `validate <id>`. Save a review report under `.work/exams
 }
 ```
 
-`publish <id>` validates the exact reviewed bytes and commits immutable HTML/manifest files plus usage. Draft generation and validation do not consume questions. Every publication mutation uses a recovery journal; the next mutating command completes an interrupted commit when its hashes still match. A foreign modification/conflicting artifact blocks recovery for inspection. Never count a published revision as another exam: usage contains distinct exam IDs. `revise <id> <original-chat-key>` opens a new revision, preserving original question IDs, order and settings and retaining prior files. Then review changed inventory questions, plan, render, validate, record review and publish. If a withdrawn question cannot be repaired, report the blocker; a different question selection requires a new exam/chat.
+`publish <id>` validates the exact reviewed bytes and commits immutable HTML/manifest files plus usage. Draft generation and validation do not consume questions. Every publication mutation uses a recovery journal; the next mutating command completes an interrupted commit when its hashes still match. A foreign modification/conflicting artifact blocks recovery for inspection. Never count a published revision as another exam: usage contains distinct exam IDs. `revise <id> <current-chat-key>` opens a new revision in any chat, preserving original question IDs, order, settings and prior files. Then review changed inventory questions, plan, render, validate, record review and publish. If a withdrawn question cannot be repaired, report the blocker. A different question selection requires a new exam.
 
 ## Runtime and validation
 

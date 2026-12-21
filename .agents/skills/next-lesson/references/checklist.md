@@ -26,4 +26,4 @@ Sources: Relevant chapters of the selected open textbook.
   - Scope: Explain spread and compare data sets using worked examples.
 ```
 
-Selection and marking are locked and alter only the state character, preserving encoding, line endings and scope. Checklist text changes invalidate an active selection; inspect and migrate explicitly instead of silently changing reserved work. Concurrent chats may reserve distinct topics. Each chat stays bound to one lesson across the library.
+Selection and marking are locked and alter only the state character, preserving encoding, line endings and scope. Checklist text changes invalidate an active selection; inspect and migrate explicitly instead of silently changing reserved work. Concurrent chats may reserve distinct topics. A chat remembers its latest selection. Any chat can resume an existing lesson by ID or reserve the next available topic with `start <chat> --next`.

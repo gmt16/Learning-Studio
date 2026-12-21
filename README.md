@@ -13,14 +13,14 @@
 1. Install Node.js 24 and run `git clone https://github.com/gmt16/Learning-Studio.git`.
 2. Open `Learning-Studio` in Codex and attach your syllabus PDF.
 3. Send `$next-checklist Use the attached PDF to create "My Course"`.
-4. Send `$next-lesson "My Course/checklist.md"` in a new chat for each lesson.
+4. Send `$next-lesson "My Course/checklist.md"` to create the first lesson.
 5. After the first lesson, open `My Course/index.html` in your browser to study offline.
 
 The dashboard saves progress and exam scores in your browser. Export progress before moving the course or switching browsers. Git ignores generated courses.
 
 ## Skills
 
-Use a **new chat for each lesson, exam or video**. Resume or request corrections in the original chat. Content defaults to US English.
+A separate chat for each lesson, exam or video can help keep context together. You can also create several in one chat or resume and revise them in any chat. Identify an existing lesson or exam by its ID, or a video by its lesson ID or HTML path. Content defaults to US English.
 
 | Codex prompt | What it does |
 | --- | --- |
