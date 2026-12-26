@@ -1,6 +1,10 @@
 # Learning Studio
 
-**TL;DR** Five Codex skills turn a syllabus or exam guide into an offline course with HTML lessons, quizzes, Anki flashcards, timed practice exams and optional narrated videos.
+**Knowledge is everywhere. Learning needs structure.**
+
+Learning Studio transforms scattered information from authoritative sources into structured, self-paced courses designed for understanding and long-term retention.
+
+Powered by five Codex skills, it turns a syllabus or exam guide into organized modules and lessons, with self-contained HTML pages, narrated videos, Anki flashcards, quizzes, and timed practice exams.
 
 ## Example course
 
