@@ -1,9 +1,20 @@
-# Keep only the skills, project documentation, and this ignore file.
+# Ignore everything at the root except repository files and the path to skills.
 /*
-!/.agents/
 !/.gitignore
 !/LICENSE.md
 !/README.md
+!/.agents/
+
+/.agents/*
+!/.agents/skills/
+
+# New skills stay private until explicitly listed here.
+/.agents/skills/*
+!/.agents/skills/next-checklist/
+!/.agents/skills/next-exam/
+!/.agents/skills/next-index/
+!/.agents/skills/next-lesson/
+!/.agents/skills/next-presentation/
 
 # Local working data at any depth.
 .work/
