@@ -6,7 +6,11 @@ Learning Studio transforms scattered information from authoritative sources into
 
 Powered by five Codex skills, it turns a syllabus or exam guide into organized modules and lessons, with self-contained HTML pages, narrated videos, Anki flashcards, quizzes, and timed practice exams.
 
-## Example course
+## Example courses
+
+**VCP-VVF 2V0-16.25** was generated with the five Learning Studio skills. It includes 52 interactive lessons with quizzes, Anki flashcards and three timed practice exams.
+
+[Open the course on GitHub Pages](https://gmt16.github.io/vcp-vvf-administrator/) · [View the course repository](https://github.com/gmt16/vcp-vvf-administrator)
 
 **Kubernetes for the VCP-VVF Administrator** was generated with the five Learning Studio skills. It includes 12 interactive lessons with quizzes, Anki flashcards and three timed practice exams.
 
