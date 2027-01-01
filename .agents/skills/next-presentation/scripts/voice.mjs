@@ -224,6 +224,19 @@ export function reconcile(c, { key, at, outcome, cost, evidence }) {
 }
 
 export function inventory(c, voice, blocks, decode = pcm) {
+  return inspectRequests(c, voice, blocks, decode);
+}
+
+// Status checks receipts but never repairs the ledger, writes audio or decodes it.
+export function creditStatus(c, voice, blocks) {
+  const { estimate, spent, calls, reused } = inspectRequests(
+    c, voice, blocks, null,
+  ).summary;
+  return { estimate, spent, calls, reused };
+}
+
+function inspectRequests(c, voice, blocks, decode) {
+  const readOnly = decode === null;
   const savedLedger = c.maybe(c.file("audio/ledger.json"));
   ensure(
     savedLedger ||
@@ -262,7 +275,7 @@ export function inventory(c, voice, blocks, decode = pcm) {
       }
       continue;
     }
-    if (entry.status === "sent") {
+    if (!readOnly && entry.status === "sent") {
       entry.status = "uncertain";
       persist();
     }
@@ -315,6 +328,13 @@ export function inventory(c, voice, blocks, decode = pcm) {
         (!entry.digest || entry.digest === hash(r)),
       "Corrupt response " + entry.block,
     );
+    if (readOnly) {
+      ensure(
+        entry.status === "saved" && entry.digest && entry.cost === r.cost,
+        "Recover receipt for " + entry.block,
+      );
+      return true;
+    }
     const data = Buffer.from(r.audio_base64, "base64");
     const audio = c.file(dir + "original.mp3");
     if (!fs.existsSync(audio) || c.io.digest(audio) !== sha256(data)) {
@@ -414,6 +434,7 @@ export function inventory(c, voice, blocks, decode = pcm) {
     ),
     plan: hash(pending),
   };
+  if (readOnly) return { summary };
   function save(row, r) {
     const key = row.key;
     c.write("audio/" + key + "/response.json", {

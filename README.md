@@ -37,6 +37,9 @@ A separate chat for each lesson, exam or video can help keep context together. Y
 | `$next-index "My Course"` | Updates the dashboard automatically after each lesson or exam. Run manually to rebuild it. |
 | `$next-exam "My Course"` | Once all lessons are ready, builds one timed exam from their quizzes. Remembers coverage and question reuse preferences. |
 | `$next-presentation "My Course"` | Saves a narrated, captioned video of the next completed lesson in `Presentations/`. Append a lesson ID like `01.02` to pick one. |
+| `$next-presentation "My Course" --prepare` | Prepares one lesson, including a silent storyboard, thumbnail and credit estimate. Uses no ElevenLabs credits. |
+| `$next-presentation "My Course" --finish` | Resumes the next prepared lesson, rechecks costs and completes narration, synchronization and delivery. |
+| `$next-presentation "My Course" --status` | Shows progress, recorded charges and estimated credits for prepared lessons without changing files. |
 
 **Videos require [one-time setup](.agents/skills/next-presentation/references/operations.md) and paid ElevenLabs credits.** Review the estimate before generating narration.
 

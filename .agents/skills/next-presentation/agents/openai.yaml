@@ -1,4 +1,4 @@
 interface:
   display_name: "Next Presentation"
-  short_description: "Turn a completed lesson into a narrated video"
+  short_description: "Prepare storyboards, finish narrated videos or check progress"
   default_prompt: "Use $next-presentation to create the next video for my course."

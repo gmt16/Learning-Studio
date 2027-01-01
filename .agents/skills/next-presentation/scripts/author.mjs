@@ -70,10 +70,21 @@ export function stage(c, stage, details = {}) {
 export async function prepare(c, command, expected, retry = false) {
   const a = authored(c);
   const inv = inventory(c, a.brand.config.voice, a.script.blocks);
-  if (command === "estimate") {
+  if (command === "estimate" || command === "prepare") {
+    let preview;
+    if (command === "prepare") {
+      const { storyboardPreview } = await import("./storyboard.mjs");
+      preview = await storyboardPreview(c, a);
+      assertCurrent(c);
+    }
     if (c.record.stage !== "delivered" || inv.summary.calls)
       stage(c, "authored", { inputs: a.fingerprint });
     return {
+      ...(preview && {
+        status: "authored",
+        ...preview,
+        profileApproved: a.brand.config.approvedPreview === a.brand.previewKey,
+      }),
       ...inv.summary,
       motion: motionPlan(a.storyboard.scenes, a.script.blocks),
     };

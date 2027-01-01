@@ -16,7 +16,8 @@ import {
 } from "../scripts/course.mjs";
 import { identity, adopt } from "../scripts/brand.mjs";
 import { cleanup } from "../scripts/cleanup.mjs";
-import { align, inventory, requests, reconcile } from "../scripts/voice.mjs";
+import { align, inventory, requests, reconcile, creditStatus } from "../scripts/voice.mjs";
+import { status } from "../scripts/status.mjs";
 import { anchorIndices, timedEvents } from "../scripts/anchors.mjs";
 import { navigation, promote, recoverPromotion } from "../scripts/delivery.mjs";
 import {
@@ -108,6 +109,103 @@ function fixture(t, name = "checklist.md") {
   lib.writeText(last, html);
   return { folder, chat, file, first, last };
 }
+test("status is read-only and independent of chat, including alternate checklists and HTML", (t) => {
+  const { folder, file, first, last, chat } = fixture(t, "topics.md");
+  const owner = chat();
+  const report = status(folder, { checklist: file });
+  assert.deepEqual(report.counts, { unavailable: 2, not_started: 2 });
+  assert.equal(report.nextPrepare, "intro");
+  assert.equal(report.nextFinish, null);
+  assert.equal(fs.existsSync(path.join(folder, ".work")), false);
+  const c = start(last, { checklist: file, chat: owner });
+  const before = c.read("source.json");
+  lib.writeText(last, html.replace("Two", "Three"));
+  assert.equal(status(first, { checklist: file }).total, 1);
+  assert.throws(
+    () => status(first, { checklist: file, id: "finish" }),
+    /agree/,
+  );
+  assert.equal(status(last, { checklist: file }).lessons[0].stage, "reserved");
+  assert.deepEqual(c.read("source.json"), before);
+  assert.equal(start(folder, { checklist: file, chat: owner }).id, "finish");
+});
+
+test("queue selection skips delivered and busy lessons and never creates work on finish", (t) => {
+  const { folder, first, last, chat } = fixture(t);
+  const owner = chat();
+  const select = (mode, id) => start(folder, { mode, id, chat: owner });
+  assert.equal(select("finish").status, "nothing_to_finish");
+  assert.throws(() => select("finish", "intro"), /not started/);
+  assert.equal(fs.existsSync(open(folder).p("lessons/intro")), false);
+  const c = select("prepare");
+  assert.equal(c.record.id, "intro");
+  assert.equal(
+    start(folder, { mode: "prepare", chat: chat() }).record.id,
+    "intro",
+  );
+  assert.throws(() => select("finish", "intro"), /reserved/);
+  const set = (stage, extra = {}) =>
+    c.write("state.json", { ...c.record, stage, inputs: "hash", ...extra });
+  set("authored");
+  const other = select("prepare");
+  assert.equal(other.record.id, "finish");
+  assert.equal(start(folder, { chat: owner }).record.id, "finish");
+  assert.equal(select("finish").record.id, "intro");
+  assert.equal(
+    start(first, { mode: "finish", chat: chat() }).record.id,
+    "intro",
+  );
+  assert.throws(
+    () => start(last, { mode: "finish", chat: chat() }),
+    /reserved/,
+  );
+  lib.writeText(c.file("run.lock"), "busy");
+  assert.equal(select("finish").status, "nothing_to_finish");
+  fs.unlinkSync(c.file("run.lock"));
+  for (const stage of ["narrated", "composed", "validated", "blocked"]) {
+    set(stage, { resume: "narrate" });
+    assert.equal(select("finish").record.stage, stage);
+  }
+  set("blocked", { resume: "prepare" });
+  assert.equal(select("prepare").record.id, "intro");
+  set("authored");
+  lib.writeText(first, html.replace("Two", "Three"));
+  assert.equal(select("finish").status, "revision_required");
+  set("delivered", { cost: 120 });
+  assert.equal(select("finish").status, "nothing_to_finish");
+  assert.throws(() => select("prepare", "intro"), /delivered/);
+  assert.equal(status(folder).spent, 120);
+  other.write("state.json", { ...other.record, stage: "authored" });
+  assert.equal(select("prepare").status, "nothing_to_prepare");
+});
+
+test("CLI rejects conflicting modes and paid commands during preparation before reserving", (t) => {
+  const { folder, chat } = fixture(t);
+  const run = (...args) =>
+    childProcess.spawnSync(
+      process.execPath,
+      [path.join(root, "scripts/workflow.mjs"), ...args, "--chat", chat()],
+      { encoding: "utf8", windowsHide: true },
+    );
+  assert.match(
+    run("start", folder, "--prepare", "--finish").stderr,
+    /only one/,
+  );
+  for (const command of ["narrate", "sample-narrate", "render", "deliver"])
+    assert.match(run(command, folder, "intro", "--prepare").stderr, /offline/);
+  assert.match(run("narrate", folder, "--status").stderr, /read-only/);
+  assert.equal(JSON.parse(run("start", folder, "--status").stdout).total, 4);
+  assert.equal(fs.existsSync(path.join(folder, ".work")), false);
+  assert.equal(
+    JSON.parse(run("--finish", folder).stdout).status,
+    "nothing_to_finish",
+  );
+  assert.equal(
+    JSON.parse(run("start", folder, "--prepare").stdout).id,
+    "intro",
+  );
+});
+
 test("automatic, nested HTML, exact selection, reservations and revisions", (t) => {
   const { folder, chat, file, first, last } = fixture(t);
   const owner = chat();
@@ -595,6 +693,9 @@ test("map order, grouped estimate, changes and v1 cache compatibility", async (t
   const entry = { ...first.ledger.entries[key], digest: hash(response) };
   delete entry.canonical;
   c.write("audio/ledger.json", { version: 1, entries: { [oldKey]: entry } });
+  assert.deepEqual(creditStatus(c, reversed, reordered), {
+    estimate: 0, calls: 0, reused: 1, spent: 8,
+  });
   const legacy = load(reversed, reordered);
   assert.equal(legacy.summary.calls, 0);
   assert.equal(legacy.summary.spent, 8);
@@ -716,6 +817,9 @@ test("deduplication, interruption after response, cache repair, no second charge
   fs.unlinkSync(c.file("audio/" + key + "/original.mp3"));
   a.ledger.entries[key].status = "sent";
   c.write("audio/ledger.json", a.ledger);
+  assert.throws(() => creditStatus(c, config.voice, [block]), /Recover receipt/);
+  assert.equal(c.read("audio/ledger.json").entries[key].status, "sent");
+  assert.equal(fs.existsSync(c.file("audio/" + key + "/original.mp3")), false);
   const b = load();
   assert.equal(b.summary.calls, 0);
   await b.produce(provider, b.summary.plan);

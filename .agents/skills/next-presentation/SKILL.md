@@ -1,6 +1,6 @@
 ---
 name: next-presentation
-description: Turn a completed Next Lesson HTML into a narrated en-US video with synchronized motion, embedded captions and a local YouTube review package. Resume, revise or remaster a presentation in any chat.
+description: Turn a completed Next Lesson HTML into a narrated en-US video with synchronized motion, captions and a local YouTube review package. Use --prepare for silent storyboards, --finish to resume production or --status for progress and credits.
 ---
 
 # Next Presentation
@@ -10,6 +10,18 @@ Use `$next-presentation "Course"`, `$next-presentation "Course" lesson-id` or `$
 One chat per lesson is a suggestion for keeping context together. Users can switch chats or work on several lessons in one chat. Continue here without asking permission to switch or requesting the original chat key. To resume, revise or remaster, identify the lesson from the user's description and course files. Pass its ID or HTML path on every command. Ask which lesson only if the target is ambiguous. With only a course, `W start` resumes this chat's last selection if it matches the course. Otherwise it selects the next available lesson.
 
 Use Node 24. From the library root, `W command` below means `node .agents/skills/next-presentation/scripts/workflow.mjs command "<input>" [id]`. Repeat the same selection and flags on each command. Paths resolve from the library. Use the current CODEX_THREAD_ID or supply a stable `--chat` key for this chat if unavailable. Set up missing dependencies using [operations](references/operations.md).
+
+## Choose the workflow
+
+Use at most one mode. Without a mode follow the full workflow below, including the usual chat selection. For a mode, keep the flag on each production command. After selection repeat the returned lesson ID or the explicit HTML. See [split production](references/operations.md#split-production) for examples.
+
+- `--status` runs only `W status`. Report counts, next lessons, blocked or busy work, recorded spending and the remaining estimate with its lesson count. Distinguish lessons without estimates from zero remaining credits. Never reserve, edit, repair, render, check the online quota or run setup for this query. Stop here.
+- `--prepare` runs steps 1 and 2 below for one lesson. With just a course, resume incomplete preparation or select the next unprepared completed HTML in checklist order. Defer voice auditions and approval even on a new course. Run `W estimate --prepare` to validate, generate a silent storyboard and thumbnail and save the authored stage. Inspect the actual frames, prompts, review, end guides, thumbnail, pronunciations and motion plan. Correct defects and repeat the estimate if needed. Report local links, pending requests, estimated credits, profile approval still needed and the exact `--finish` prompt. Stop before step 3. Never call ElevenLabs, generate sample speech, compose, render a video, deliver or clean up in this mode.
+- `--finish` runs step 1 for the first prepared or interrupted production in checklist order. Review the existing files and reuse the work from step 2. Check any changes since preparation. Continue with steps 3–5, including the usual approval, credit and retry safeguards. Always obtain a fresh estimate before narration. An explicit lesson must already have work to finish. Never start a new lesson as a fallback.
+
+Both queue modes ignore the last chat selection. Stop on `nothing_to_prepare` or `nothing_to_finish`. If a source changed, review the diff before revising. A revision needs fresh preparation before finishing. Report the issue and preserve any existing delivery.
+
+## Full workflow
 
 1. Run `W start`. Reuse the lesson's existing workspace, history and audio ledger. Stop on exhaustion and report pending revisions separately. For a requested revision or remaster, review the diff and run `W revise`. Inspect the returned workspace, source.json and the published HTML. Reconcile any review mismatch before spending.
 2. Read [authoring](references/authoring.md), [educational animation](references/motion.md), [visual design](references/visual-design.md) and [schemas](schemas/v1.mjs). Run `W library` to discover global tools and course assets. Create or reuse the private course identity, objectives, script, storyboard and metadata. Show mechanisms through the objects that change in sync with the narration. Read the course direction returned by `W library` when available. Compare the strongest relevant references, plan depth, materials and object behavior, and reuse or improve versioned course objects. Review the claims, complete objective matrix, pronunciation, motion plan, layout and sample before synthesis.

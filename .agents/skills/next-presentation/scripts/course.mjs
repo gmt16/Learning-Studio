@@ -274,22 +274,85 @@ export function lessonSelection(c, id, binding) {
   const remembered = bound?.key === key ? bound.id : undefined;
   return { key, remembered, target: id ?? c.explicit ?? remembered };
 }
+export function lessonFiles(c, id) {
+  const dir = c.p("lessons/" + id);
+  const file = (name) => c.io.local(path.join(dir, name), dir);
+  return { file, read: (name) => c.io.readJSON(file(name)) };
+}
+
+// Queue modes never infer an explicit lesson from a previous chat selection.
+export function nextMode(record) {
+  switch (record?.stage) {
+    case undefined:
+    case "reserved":
+      return "prepare";
+    case "blocked":
+      return record.inputs && record.resume !== "prepare"
+        ? "finish"
+        : "prepare";
+    case "authored":
+    case "narrated":
+    case "composed":
+    case "validated":
+      return "finish";
+    case "delivered":
+      return null;
+    default:
+      throw Error("Unknown presentation stage");
+  }
+}
+
 export function start(
   input,
-  { id, checklist, chat = process.env.CODEX_THREAD_ID, revise = false } = {},
+  {
+    id,
+    checklist,
+    chat = process.env.CODEX_THREAD_ID,
+    revise = false,
+    mode,
+  } = {},
 ) {
   const binding = bindingPath(chat);
   return lib.locked(binding + ".lock", () => {
     const c = open(input, checklist),
       { io, p, maybe, list } = c;
-    const { key, remembered, target } = lessonSelection(c, id, binding);
+    const selection = lessonSelection(c, id, binding);
+    const { key, remembered } = selection;
+    const target = mode ? (id ?? c.explicit) : selection.target;
     return io.locked(p("reservation.lock"), () => {
       const pending = [],
         status = (item) => maybe(p("lessons/" + item.id + "/state.json"));
       let selected = target
         ? list.items.find((x) => x.id === target)
         : undefined;
-      if (!target)
+      if (mode) {
+        ensure(["prepare", "finish"].includes(mode), "Unknown mode");
+        const eligible = (item) => {
+          const old = status(item);
+          return (
+            item.checked &&
+            nextMode(old) === mode &&
+            !fs.existsSync(lessonFiles(c, item.id).file("run.lock"))
+          );
+        };
+        if (!target) {
+          selected = list.items.find(eligible);
+          if (!selected) return { status: "nothing_to_" + mode };
+        } else {
+          ensure(selected, "Unknown lesson ID");
+          const old = status(selected);
+          ensure(
+            eligible(selected) ||
+              (mode === "prepare" &&
+                old?.stage === "authored" &&
+                !fs.existsSync(lessonFiles(c, selected.id).file("run.lock"))),
+            "Lesson unavailable for --" +
+              mode +
+              ": " +
+              (old?.stage ?? "not started"),
+          );
+        }
+      } else if (!target)
         for (const i of list.items) {
           const old = status(i);
           if (old) {
@@ -316,9 +379,8 @@ export function start(
       ensure(selected, "Unknown lesson ID");
       const source = snapshot(c, selected),
         dir = "lessons/" + selected.id + "/";
-      const file = (f) => io.local(p(dir + f), p(dir)),
-        read = (f) => io.readJSON(file(f)),
-        write = (f, x) => io.writeJSON(file(f), x);
+      const { file, read } = lessonFiles(c, selected.id);
+      const write = (f, x) => io.writeJSON(file(f), x);
       const old = status(selected);
       if (!old)
         ensure(
@@ -408,6 +470,7 @@ export function start(
         brand,
         pending,
         summary: {
+          ...(mode && { mode, id: selected.id }),
           status: record.stage,
           lesson: selected.topic,
           revision: record.revision,

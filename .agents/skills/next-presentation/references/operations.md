@@ -6,6 +6,35 @@ In the skill directory run `pnpm install --frozen-lockfile`, `pnpm run setup`, `
 
 Use ELEVENLABS_API_KEY only for the private voice process. If Windows did not inherit it, set `$env:ELEVENLABS_API_KEY=[Environment]::GetEnvironmentVariable('ELEVENLABS_API_KEY','User')` within the same private command. Do not echo it, put it in a project, send it to the renderer or ask for it in chat. Allow voice read, user read and text-to-speech. A key spending cap is useful. No purchases or plan changes.
 
+## Split production
+
+Use `$next-presentation "My Course" --prepare` for one lesson at a time. The skill authors the files between the following commands. From the library root, substitute the ID returned by the first command.
+
+```sh
+node .agents/skills/next-presentation/scripts/workflow.mjs start "My Course" --prepare
+node .agents/skills/next-presentation/scripts/workflow.mjs library "My Course" 01.02 --prepare
+node .agents/skills/next-presentation/scripts/workflow.mjs estimate "My Course" 01.02 --prepare
+```
+
+Reuse the approved identity when available. A new profile needs its intended voice settings for a local estimate. Defer the paid sample until finishing. The estimate validates the same inputs as production, draws representative frames with provisional spacing and generates `previews/Storyboard.html` and `previews/layout/thumbnail.png` inside the private lesson workspace. The HTML embeds the frames, chapter links, narration text and pronunciation differences. Check the original JPEGs under `previews/layout/` as needed. Only a successful preparation saves the authored stage. Preserve the JSON inputs and assets. Never use the provisional timing for final captions, chapters or animation review.
+
+Use `$next-presentation "My Course" --status` at any time. It needs local dependencies but no chat key, browser, provider or account lookup.
+
+```sh
+node .agents/skills/next-presentation/scripts/workflow.mjs status "My Course"
+```
+
+Report recorded stages and charges. The estimate covers only work that can be priced from existing scripts and receipts. List issues separately. Delivered stages reflect the saved records and do not certify package integrity. Report unknown costs as unknown. Keep creator approval separate from delivery.
+
+Use `$next-presentation "My Course" --finish` when ready for narration. An optional ID or HTML selects a specific lesson in any mode. Keep the same checklist. Queue selection skips active run locks and delivered lessons. Previously authored lessons remain eligible even if they predate silent previews.
+
+```sh
+node .agents/skills/next-presentation/scripts/workflow.mjs start "My Course" --finish
+node .agents/skills/next-presentation/scripts/workflow.mjs estimate "My Course" 01.02 --finish
+```
+
+Inspect the script, storyboard, metadata, source and existing reviews. Complete any missing profile approval using the sample procedure below before the final estimate. When the estimate reports `inputsChanged`, inspect the changes and refresh any affected visual previews before spending. Recheck pronunciations, motion and costs. Use the new plan only for authorized calls. Skip narration when no calls remain. Continue through delivery with the same ID and `--finish`. Use the standard separate cleanup and approval commands without mode flags after delivery.
+
 ## Produce
 
 1. Resolve a review mismatch by comparing the actual HTML, review and evidence. After resolving it, document the discrepancy and reasoning in reconciliation.json and set accepted to the digest printed by the guard. Never overwrite a written review.

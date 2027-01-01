@@ -3,12 +3,14 @@ import path from "node:path";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { libraryIO as lib, sha256 } from "../../next-lesson/scripts/io.mjs";
 import { start, valid } from "../scripts/course.mjs";
 import { cleanup } from "../scripts/cleanup.mjs";
 import { identity } from "../scripts/brand.mjs";
 import { library } from "../scripts/library.mjs";
 import { authored } from "../scripts/author.mjs";
+import { inventory } from "../scripts/voice.mjs";
 import { produce } from "../scripts/production.mjs";
 import { compose } from "../scripts/timeline.mjs";
 import { draw, media, root, inspect } from "../scripts/media.mjs";
@@ -95,6 +97,7 @@ test("offline synthetic cut, simulated end screen, promotion and URL-only revisi
   });
   lib.writeText(path.join(folder, "checklist.md"), checklist);
   lib.writeText(path.join(folder, "First/intro - First steps.html"), html);
+  lib.writeText(path.join(folder, "Second/finish - Last steps.html"), html);
   const c = start(folder, { chat });
   lib.writeJSON(c.p("brand/identity.json"), config);
   library(c);
@@ -209,8 +212,73 @@ test("offline synthetic cut, simulated end screen, promotion and URL-only revisi
   assert.throws(() => authored(c), /ordered event indices/);
   plan.previewCue = 0;
   c.write("storyboard.json", board);
+  const run = (...args) =>
+    JSON.parse(
+      execFileSync(
+        process.execPath,
+        [path.join(root, "scripts/workflow.mjs"), ...args, "--chat", chat],
+        { encoding: "utf8", windowsHide: true },
+      ),
+    );
+  const prepared = run("estimate", folder, "intro", "--prepare");
+  assert.equal(prepared.status, "authored");
+  assert.equal(prepared.scenes, kinds.length);
+  assert.ok(prepared.frames > prepared.scenes);
+  assert.equal(prepared.calls, 1);
+  assert.equal(prepared.estimate, 5);
+  assert.equal(prepared.profileApproved, true);
+  const page = c.io.readText(prepared.storyboard);
+  assert.match(page, /data:image\/jpeg;base64,/);
+  assert.match(page, /href="#c7"/);
+  assert.match(page, /Think for 3 seconds/);
+  assert.equal(inspect(c.io.local(prepared.thumbnail)).streams[0].width, 1280);
+  for (const file of [
+    "audio",
+    "timeline.json",
+    "captions",
+    "scenes",
+    "candidates",
+  ])
+    assert.equal(fs.existsSync(c.file(file)), false);
+  const progress = run(folder, "--status");
+  assert.equal(progress.estimate, 5);
+  assert.equal(progress.nextPrepare, "finish");
+  assert.equal(progress.nextFinish, "intro");
+  assert.equal(run("start", folder, "--finish").id, "intro");
+  assert.equal(
+    run("estimate", folder, "intro", "--finish").plan,
+    prepared.plan,
+  );
+  assert.equal(run("start", folder, "--prepare").id, "finish");
+  Object.assign(c.record, c.read("state.json"));
   let a = authored(c);
   assert.equal(a.brand.catalog.items.length, 2);
+  // All nine blocks share one request. Finish should reuse it without a key.
+  const cache = inventory(c, config.voice, blocks);
+  cache.import(cache.missing[0], {
+    audio_base64: media(
+      "-f",
+      "lavfi",
+      "-i",
+      "sine=frequency=400:r=48000:d=4",
+      "-f",
+      "mp3",
+      "-",
+    ).stdout.toString("base64"),
+    alignment: {
+      characters: [..."Count"],
+      character_start_times_seconds: [0.05, 0.8, 1.6, 2.4, 3.2],
+      character_end_times_seconds: [0.8, 1.6, 2.4, 3.2, 3.95],
+    },
+  });
+  const cached = run(folder, "intro", "--status");
+  assert.equal(cached.estimatedLessons, 1);
+  assert.equal(cached.estimate, 0);
+  assert.equal(cached.lessons[0].reused, 1);
+  assert.equal(run("estimate", folder, "intro", "--finish").calls, 0);
+  assert.ok(run("compose", folder, "intro", "--finish").duration > 36);
+  assert.equal(c.read("state.json").stage, "composed");
+  assert.equal(run("start", folder, "--finish").id, "intro");
   a.resolved = {};
   a.summary = { spent: 0 };
   for (const id of kinds) {
